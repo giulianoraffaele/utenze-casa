@@ -878,6 +878,12 @@ input[type='date'] {
     background: #1f1f20;
   }
 }
+.link-privacy {
+  align-self: center;
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+  text-decoration: underline;
+}
 .auth-card p {
   margin: 0;
 }

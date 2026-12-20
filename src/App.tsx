@@ -138,6 +138,9 @@ function Account() {
         Per installare l'app su Android: apri questa pagina con Chrome, tocca il menu ⋮ e scegli «Aggiungi a schermata
         Home» (o «Installa app»).
       </p>
+      <p className="sottotitolo centrato">
+        <a href={`${import.meta.env.BASE_URL}privacy.html`}>Informativa sulla privacy</a>
+      </p>
     </Pagina>
   )
 }

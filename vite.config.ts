@@ -31,6 +31,8 @@ export default defineConfig({
         // Solo la "scocca" dell'app va in cache: i dati arrivano sempre freschi da Supabase.
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
         navigateFallback: 'index.html',
+        // L'informativa sulla privacy è una pagina a sé: non va sostituita con l'app.
+        navigateFallbackDenylist: [/privacy\.html$/],
       },
     }),
   ],

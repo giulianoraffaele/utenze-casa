@@ -137,6 +137,9 @@ function Login({ errore }: { errore: string | null }) {
         <LogoGoogle />
         <span>{invio ? 'Apertura di Google…' : 'Accedi con Google'}</span>
       </button>
+      <a className="link-privacy" href={`${import.meta.env.BASE_URL}privacy.html`}>
+        Informativa sulla privacy
+      </a>
     </Schermo>
   )
 }
