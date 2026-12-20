@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState, type FormEvent } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { HashRouter, Link, NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { AuthGate } from './components/Auth'
 import { ImportaFile } from './components/ImportaFile'
@@ -106,26 +106,23 @@ function Shell() {
 
 function Account() {
   const { ricarica, caricamento } = useDati()
-  const [email, setEmail] = useState<string | undefined>()
-  const [password, setPassword] = useState('')
-  const [msg, setMsg] = useState<{ ok: boolean; testo: string } | null>(null)
+  const [utente, setUtente] = useState<{ email?: string; nome?: string } | null>(null)
 
   useEffect(() => {
-    supabase.auth.getUser().then(({ data }) => setEmail(data.user?.email))
+    supabase.auth.getUser().then(({ data }) =>
+      setUtente({
+        email: data.user?.email,
+        nome: (data.user?.user_metadata?.full_name ?? data.user?.user_metadata?.name) as string | undefined,
+      }),
+    )
   }, [])
-
-  async function cambia(e: FormEvent) {
-    e.preventDefault()
-    const { error } = await supabase.auth.updateUser({ password })
-    setMsg(error ? { ok: false, testo: error.message } : { ok: true, testo: 'Password aggiornata.' })
-    if (!error) setPassword('')
-  }
 
   return (
     <Pagina titolo="Account">
       <div className="card">
         <p>
-          Accesso effettuato come <strong>{email ?? '…'}</strong>
+          Accesso effettuato con Google come{' '}
+          <strong>{utente ? [utente.nome, utente.email && `(${utente.email})`].filter(Boolean).join(' ') : '…'}</strong>
         </p>
         <div className="form-azioni">
           <button className="btn" disabled={caricamento} onClick={() => ricarica()}>
@@ -136,22 +133,6 @@ function Account() {
           </button>
         </div>
       </div>
-      <form className="card form" onSubmit={cambia}>
-        <h2 className="titolo-sezione">Cambia password</h2>
-        <label className="campo">
-          <span>Nuova password (almeno 8 caratteri)</span>
-          <input
-            type="password"
-            autoComplete="new-password"
-            minLength={8}
-            required
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-          />
-        </label>
-        {msg && <p className={'msg ' + (msg.ok ? 'info' : 'errore')}>{msg.testo}</p>}
-        <button className="btn primario">Salva password</button>
-      </form>
       <ImportaFile />
       <p className="sottotitolo centrato">
         Per installare l'app su Android: apri questa pagina con Chrome, tocca il menu ⋮ e scegli «Aggiungi a schermata

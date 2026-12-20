@@ -18,7 +18,7 @@ documenti contrattuali, scadenze e grafici di spesa. Sostituisce l'app AppSheet
 | Fornitori | Contratti attivi e cessati, con le loro fatture e i documenti contrattuali |
 | Utenze | Tipi di utenza con fornitori, bollette e spesa dell'anno |
 | Grafici | Spesa annuale e mensile per utenza, confronto progressivo tra anni, dati anche in tabella |
-| Account | Cambio password, uscita, importazione dei PDF di HomeAPP |
+| Account | Account Google in uso, uscita, importazione dei PDF di HomeAPP |
 
 Le note supportano il formato Markdown.
 
@@ -29,18 +29,27 @@ Le note supportano il formato Markdown.
    - `supabase/02_import_dati.sql` (dati di HomeAPP). Questo file contiene dati
      personali e **non è nel repository**: si rigenera con
      `python3 scripts/genera_import.py HomeAPP.xlsx`.
-2. **Utenti** – In *Authentication > Users* crea gli utenti (email e password).
-   In *Authentication > Sign In / Providers* disattiva *Allow new users to sign up*.
-   Poi autorizzali nel *SQL Editor*:
-   ```sql
-   insert into public.membri (email, nome) values ('tua@email.it', 'Il tuo nome');
-   ```
+2. **Accesso con Google** – L'app si usa solo con un account Google.
+   - *Google Cloud Console* → *Google Auth Platform*: configura l'app (pubblico
+     *Esterno*, ambiti `openid`, `userinfo.email`, `userinfo.profile`) e in
+     *Clients* crea un client di tipo *Applicazione web* con
+     origine JavaScript `https://giulianoraffaele.github.io` e URI di
+     reindirizzamento `https://xukrcjqdyulrqksdclkf.supabase.co/auth/v1/callback`.
+   - *Supabase* → *Authentication* → *Sign In / Providers* → *Google*: attiva e
+     incolla Client ID e Client Secret. Disattiva il provider *Email*.
+   - *Supabase* → *Authentication* → *URL Configuration*: *Site URL* e
+     *Redirect URLs* = `https://giulianoraffaele.github.io/utenze-casa/`.
+   - *SQL Editor*: esegui `supabase/03_accesso_google.sql` con le email Google
+     delle persone autorizzate. Solo loro possono creare un account e vedere i dati.
 3. **Chiave pubblica** – In GitHub: *Settings > Secrets and variables > Actions >
    Variables* crea la variabile `VITE_SUPABASE_KEY` con la chiave *publishable*
-   (o *anon*) del progetto Supabase. È una chiave pubblica: i dati sono protetti
-   dalle regole di sicurezza del database.
-4. **URL dell'app** – In Supabase, *Authentication > URL Configuration*, imposta
-   *Site URL* all'indirizzo GitHub Pages dell'app (serve per il recupero password).
+   del progetto Supabase. È una chiave pubblica: i dati sono protetti dalle
+   regole di sicurezza del database.
+
+Per autorizzare un'altra persona in seguito:
+```sql
+insert into public.membri (email, nome) values ('email@gmail.com', 'Nome');
+```
 
 ## Sviluppo
 

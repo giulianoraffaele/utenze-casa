@@ -5,8 +5,8 @@ export const configurato = SUPABASE_KEY.length > 0
 
 export const supabase = createClient(SUPABASE_URL, SUPABASE_KEY || 'chiave-mancante', {
   auth: {
-    // Con il flusso PKCE i link di recupero password usano ?code=...
-    // e non interferiscono con il routing basato su "#/".
+    // Con il flusso PKCE, al ritorno dall'accesso Google l'indirizzo contiene ?code=...
+    // e non interferisce con il routing dell'app basato su "#/".
     flowType: 'pkce',
     persistSession: true,
     autoRefreshToken: true,
