@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { BUCKET } from '../config'
 import { supabase } from './supabase'
-import type { Dati, Documento, Fattura, Fornitore, Immobile, Tabella, TipoUtenza } from './types'
+import type { Dati, Documento, Fattura, Fornitore, Immobile, Quota, Tabella, TipoUtenza } from './types'
 
 const PAGINA = 1000
 
@@ -21,6 +21,7 @@ async function leggiTutto<T>(tabella: Tabella): Promise<T[]> {
 
 const chiaveDati: Record<Tabella, keyof Dati> = {
   immobili: 'immobili',
+  quote_immobili: 'quote',
   tipi_utenza: 'tipi',
   fornitori: 'fornitori',
   fatture: 'fatture',
@@ -48,11 +49,17 @@ interface Store {
   immobileById: Map<string, Immobile>
   /** Immobile di una fattura, ricavato dal suo contratto (fornitore). */
   immobileDi: (f: Fattura) => string | null
+  /** Come si divide l'importo tra gli immobili: quote esplicite + resto all'immobile del contratto. */
+  ripartizione: (f: Fattura) => { immobile_id: string | null; importo: number }[]
+  /** true se la fattura riguarda l'immobile ('' = tutti). */
+  riguarda: (f: Fattura, imm: string) => boolean
+  /** Parte dell'importo che spetta all'immobile ('' = importo intero). */
+  importoPer: (f: Fattura, imm: string) => number
   salva: <T extends { id: string }>(tabella: Tabella, riga: T) => Promise<T>
   elimina: (tabella: Tabella, ids: string[]) => Promise<void>
 }
 
-const vuoto: Dati = { immobili: [], tipi: [], fornitori: [], fatture: [], documenti: [] }
+const vuoto: Dati = { immobili: [], quote: [], tipi: [], fornitori: [], fatture: [], documenti: [] }
 const Ctx = createContext<Store | null>(null)
 
 export function DataProvider({ children }: { children: ReactNode }) {
@@ -64,8 +71,9 @@ export function DataProvider({ children }: { children: ReactNode }) {
     setCaricamento(true)
     setErrore(null)
     try {
-      const [immobili, tipi, fornitori, fatture, documenti] = await Promise.all([
+      const [immobili, quote, tipi, fornitori, fatture, documenti] = await Promise.all([
         leggiTutto<Immobile>('immobili'),
+        leggiTutto<Quota>('quote_immobili'),
         leggiTutto<TipoUtenza>('tipi_utenza'),
         leggiTutto<Fornitore>('fornitori'),
         leggiTutto<Fattura>('fatture'),
@@ -73,7 +81,8 @@ export function DataProvider({ children }: { children: ReactNode }) {
       ])
       // Gli importi "numeric" arrivano come numeri, ma per sicurezza li normalizziamo.
       for (const f of fatture) f.importo = f.importo == null ? null : Number(f.importo)
-      setDati({ immobili, tipi, fornitori, fatture, documenti })
+      for (const q of quote) q.importo = Number(q.importo)
+      setDati({ immobili, quote, tipi, fornitori, fatture, documenti })
     } catch (e) {
       setErrore(messaggioErrore(e))
     } finally {
@@ -92,6 +101,10 @@ export function DataProvider({ children }: { children: ReactNode }) {
     if (tabella === 'fatture') {
       const f = salvata as unknown as Fattura
       f.importo = f.importo == null ? null : Number(f.importo)
+    }
+    if (tabella === 'quote_immobili') {
+      const q = salvata as unknown as Quota
+      q.importo = Number(q.importo)
     }
     const k = chiaveDati[tabella]
     setDati((d) => {
@@ -117,7 +130,12 @@ export function DataProvider({ children }: { children: ReactNode }) {
 
       const { error } = await supabase.from(tabella).delete().in('id', ids)
       if (error) throw new Error(error.message)
-      setDati((d) => ({ ...d, [k]: (d[k] as { id: string }[]).filter((r) => !ids.includes(r.id)) }))
+      setDati((d) => ({
+        ...d,
+        [k]: (d[k] as { id: string }[]).filter((r) => !ids.includes(r.id)),
+        // Le quote di una fattura eliminata spariscono con lei (nel database: on delete cascade).
+        ...(tabella === 'fatture' ? { quote: d.quote.filter((q) => !ids.includes(q.fattura_id)) } : {}),
+      }))
       if (file.length) await supabase.storage.from(BUCKET).remove(file)
     },
     [dati.fatture, dati.documenti],
@@ -131,9 +149,48 @@ export function DataProvider({ children }: { children: ReactNode }) {
     [fornitoreById],
   )
 
+  const quoteByFattura = useMemo(() => {
+    const m = new Map<string, Quota[]>()
+    for (const q of dati.quote) m.set(q.fattura_id, [...(m.get(q.fattura_id) ?? []), q])
+    return m
+  }, [dati.quote])
+  const ripartizione = useCallback(
+    (f: Fattura) => {
+      const base = immobileDi(f)
+      const quote = (quoteByFattura.get(f.id) ?? []).filter((q) => q.immobile_id !== base)
+      const resto = Math.round(((f.importo ?? 0) - quote.reduce((s, q) => s + q.importo, 0)) * 100) / 100
+      return [{ immobile_id: base, importo: resto }, ...quote.map((q) => ({ immobile_id: q.immobile_id, importo: q.importo }))]
+    },
+    [immobileDi, quoteByFattura],
+  )
+  const riguarda = useCallback(
+    (f: Fattura, imm: string) =>
+      !imm || immobileDi(f) === imm || (quoteByFattura.get(f.id) ?? []).some((q) => q.immobile_id === imm),
+    [immobileDi, quoteByFattura],
+  )
+  const importoPer = useCallback(
+    (f: Fattura, imm: string) =>
+      !imm ? (f.importo ?? 0) : ripartizione(f).find((r) => r.immobile_id === imm)?.importo ?? 0,
+    [ripartizione],
+  )
+
   const valore = useMemo(
-    () => ({ dati, caricamento, errore, ricarica, tipoById, fornitoreById, immobileById, immobileDi, salva, elimina }),
-    [dati, caricamento, errore, ricarica, tipoById, fornitoreById, immobileById, immobileDi, salva, elimina],
+    () => ({
+      dati,
+      caricamento,
+      errore,
+      ricarica,
+      tipoById,
+      fornitoreById,
+      immobileById,
+      immobileDi,
+      ripartizione,
+      riguarda,
+      importoPer,
+      salva,
+      elimina,
+    }),
+    [dati, caricamento, errore, ricarica, tipoById, fornitoreById, immobileById, immobileDi, ripartizione, riguarda, importoPer, salva, elimina],
   )
   return <Ctx.Provider value={valore}>{children}</Ctx.Provider>
 }

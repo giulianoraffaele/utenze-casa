@@ -496,6 +496,12 @@ a.item:hover,
   font-size: 0.82rem;
   color: var(--text-secondary);
 }
+.item-quota {
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--text-secondary);
+  text-align: right;
+}
 .item-importo {
   font-weight: 700;
   font-variant-numeric: tabular-nums;
@@ -584,6 +590,25 @@ a.item:hover,
   flex: 1;
   min-width: 0;
   overflow-wrap: anywhere;
+}
+.riga-quota {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.riga-quota strong {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.quota-riga {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+}
+.resto-quota {
+  font-size: 0.9rem;
+  color: var(--text-secondary);
 }
 .hero-fattura {
   text-align: center;

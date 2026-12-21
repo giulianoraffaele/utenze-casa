@@ -49,12 +49,21 @@ export interface Documento {
   documento_path: string | null
 }
 
+/** Quota di una fattura che spetta a un immobile diverso da quello del contratto. */
+export interface Quota {
+  id: string
+  fattura_id: string
+  immobile_id: string
+  importo: number
+}
+
 export interface Dati {
   immobili: Immobile[]
+  quote: Quota[]
   tipi: TipoUtenza[]
   fornitori: Fornitore[]
   fatture: Fattura[]
   documenti: Documento[]
 }
 
-export type Tabella = 'immobili' | 'tipi_utenza' | 'fornitori' | 'fatture' | 'documenti'
+export type Tabella = 'immobili' | 'quote_immobili' | 'tipi_utenza' | 'fornitori' | 'fatture' | 'documenti'

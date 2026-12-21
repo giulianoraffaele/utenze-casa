@@ -2,7 +2,7 @@ import { useMemo } from 'react'
 import { Link } from 'react-router-dom'
 import { FatturaItem } from '../components/FatturaItem'
 import { Fab, Pagina, SelettoreImmobile, Vuoto } from '../components/ui'
-import { dataRif, euro, oggiIso, perDataDesc, somma } from '../lib/format'
+import { dataRif, euro, oggiIso, perDataDesc } from '../lib/format'
 import { useDati, useImmobileScelto, useTipiOrdinati } from '../lib/store'
 import type { Fattura } from '../lib/types'
 
@@ -18,12 +18,12 @@ function variazione(attuale: number, precedente: number) {
 }
 
 export default function Riepilogo() {
-  const { dati, immobileDi, immobileById } = useDati()
+  const { dati, riguarda, importoPer, immobileById } = useDati()
   const [imm, setImm] = useImmobileScelto()
   // Con un immobile scelto, tutti i numeri riguardano solo le sue fatture.
   const fatture = useMemo(
-    () => (imm ? dati.fatture.filter((f) => immobileDi(f) === imm) : dati.fatture),
-    [dati.fatture, immobileDi, imm],
+    () => (imm ? dati.fatture.filter((f) => riguarda(f, imm)) : dati.fatture),
+    [dati.fatture, riguarda, imm],
   )
   const q = imm ? `imm=${imm}&` : ''
   const tipi = useTipiOrdinati()
@@ -32,6 +32,8 @@ export default function Riepilogo() {
   const mmgg = oggi.slice(5)
 
   const s = useMemo(() => {
+    // Con un immobile scelto conta solo la sua quota di ogni fattura.
+    const somma = (lista: Fattura[]) => lista.reduce((t, f) => t + importoPer(f, imm), 0)
     const tra = (da: string, a: string) => (f: Fattura) => {
       const d = dataRif(f)
       return !!d && d >= da && d <= a
@@ -55,10 +57,11 @@ export default function Riepilogo() {
       totaleAnnoPrec: somma(annoPrec),
       nCorrenti: correnti.length,
       daAddebitare,
+      daAddebitareTot: somma(daAddebitare),
       perTipo,
       ultime: [...fatture].sort(perDataDesc).slice(0, 5),
     }
-  }, [fatture, tipi, anno, oggi, mmgg])
+  }, [fatture, tipi, anno, oggi, mmgg, importoPer, imm])
 
   const v = variazione(s.totale, s.totalePeriodoPrec)
 
@@ -96,7 +99,7 @@ export default function Riepilogo() {
         <Link to={`/fatture?${q}stato=da`} className="card tile">
           <div className="tile-etichetta">Da addebitare</div>
           <div className="tile-numero">{s.daAddebitare.length}</div>
-          <div className="tile-sotto">{euro(somma(s.daAddebitare))}</div>
+          <div className="tile-sotto">{euro(s.daAddebitareTot)}</div>
         </Link>
         <Link to={`/fatture?${q}anno=${anno - 1}`} className="card tile">
           <div className="tile-etichetta">Totale {anno - 1}</div>
@@ -149,7 +152,7 @@ export default function Riepilogo() {
           </div>
           <ul className="lista">
             {s.daAddebitare.slice(0, 5).map((f) => (
-              <FatturaItem key={f.id} f={f} />
+              <FatturaItem key={f.id} f={f} immobile={imm} />
             ))}
           </ul>
         </>
@@ -166,7 +169,7 @@ export default function Riepilogo() {
       ) : (
         <ul className="lista">
           {s.ultime.map((f) => (
-            <FatturaItem key={f.id} f={f} />
+            <FatturaItem key={f.id} f={f} immobile={imm} />
           ))}
         </ul>
       )}

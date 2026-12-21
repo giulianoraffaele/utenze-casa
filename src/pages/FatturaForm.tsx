@@ -2,7 +2,7 @@ import { useMemo, useState, type FormEvent } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { CampoFile, Pagina, SelettoreImmobile, Vuoto } from '../components/ui'
 import { caricaFile, rimuoviFile } from '../lib/files'
-import { leggiImporto, nuovoId, oggiIso } from '../lib/format'
+import { euro, leggiImporto, nuovoId, oggiIso } from '../lib/format'
 import { messaggioErrore, useDati, useTipiOrdinati } from '../lib/store'
 import type { Fattura } from '../lib/types'
 
@@ -10,7 +10,7 @@ export default function FatturaForm() {
   const { id } = useParams()
   const [params] = useSearchParams()
   const nav = useNavigate()
-  const { dati, fornitoreById, salva } = useDati()
+  const { dati, fornitoreById, immobileById, salva, elimina } = useDati()
   const tipi = useTipiOrdinati()
   const esistente = id ? dati.fatture.find((f) => f.id === id) : undefined
 
@@ -37,6 +37,11 @@ export default function FatturaForm() {
   const [immobile, setImmobile] = useState<string>(
     () => (f.fornitore_id ? fornitoreById.get(f.fornitore_id)?.immobile_id : null) ?? params.get('immobile') ?? '',
   )
+  // Quote di altri immobili (ripartizione); il resto va all'immobile del contratto.
+  const quoteEsistenti = useMemo(() => dati.quote.filter((q) => q.fattura_id === f.id), [dati.quote, f.id])
+  const [quote, setQuote] = useState<{ id: string; immobile_id: string; testo: string }[]>(() =>
+    quoteEsistenti.map((q) => ({ id: q.id, immobile_id: q.immobile_id, testo: String(q.importo).replace('.', ',') })),
+  )
   const [importoTesto, setImportoTesto] = useState(f.importo == null ? '' : String(f.importo).replace('.', ','))
   const [fileFattura, setFileFattura] = useState<File | null>(null)
   const [fileAllegato, setFileAllegato] = useState<File | null>(null)
@@ -62,12 +67,33 @@ export default function FatturaForm() {
     )
 
   const set = <K extends keyof Fattura>(k: K, v: Fattura[K]) => setF((x) => ({ ...x, [k]: v }))
+  const immobileBase = f.fornitore_id ? (fornitoreById.get(f.fornitore_id)?.immobile_id ?? null) : null
+  const totaleQuote = quote.reduce((t, q) => t + (leggiImporto(q.testo) || 0), 0)
+  const resto = (leggiImporto(importoTesto) || 0) - totaleQuote
 
   async function invia(e: FormEvent) {
     e.preventDefault()
     const importo = leggiImporto(importoTesto)
     if (importo != null && Number.isNaN(importo)) {
       setErrore('Importo non valido: usa un numero come 45,90 (negativo per un accredito).')
+      return
+    }
+    const quoteLette = quote.map((q) => ({ ...q, importo: leggiImporto(q.testo) }))
+    const problema = quoteLette.find(
+      (q) => !q.immobile_id || q.importo == null || Number.isNaN(q.importo),
+    )
+    if (problema) {
+      setErrore('Ripartizione: per ogni quota scegli l\'immobile e scrivi un importo valido.')
+      return
+    }
+    if (new Set(quoteLette.map((q) => q.immobile_id)).size !== quoteLette.length) {
+      setErrore('Ripartizione: lo stesso immobile compare più volte.')
+      return
+    }
+    if (immobileBase && quoteLette.some((q) => q.immobile_id === immobileBase)) {
+      setErrore(
+        `Ripartizione: ${immobileById.get(immobileBase)?.nome ?? 'l\'immobile del contratto'} riceve già il resto dell'importo, non serve una quota.`,
+      )
       return
     }
     setInvio(true)
@@ -92,6 +118,14 @@ export default function FatturaForm() {
         if (riga.allegato_path) caricati.push(riga.allegato_path)
       }
       await salva('fatture', riga)
+      // Prima si tolgono le quote rimosse, poi si salvano le altre (un immobile compare una volta sola).
+      const tenute = new Set(quoteLette.map((q) => q.id))
+      await elimina(
+        'quote_immobili',
+        quoteEsistenti.filter((q) => !tenute.has(q.id)).map((q) => q.id),
+      )
+      for (const q of quoteLette)
+        await salva('quote_immobili', { id: q.id, fattura_id: riga.id, immobile_id: q.immobile_id, importo: q.importo as number })
       await rimuoviFile(vecchi)
       nav(`/fatture/${riga.id}`, { replace: true })
     } catch (err) {
@@ -195,6 +229,55 @@ export default function FatturaForm() {
             onChange={(e) => setImportoTesto(e.target.value)}
           />
         </label>
+        <div className="campo">
+          <span>Ripartizione tra immobili (facoltativa)</span>
+          {quote.map((q, n) => (
+            <div key={q.id} className="quota-riga">
+              <select
+                aria-label={`Immobile della quota ${n + 1}`}
+                value={q.immobile_id}
+                onChange={(e) => setQuote((l) => l.map((x) => (x.id === q.id ? { ...x, immobile_id: e.target.value } : x)))}
+              >
+                <option value="">Immobile…</option>
+                {dati.immobili
+                  .filter((i) => i.id !== immobileBase)
+                  .map((i) => (
+                    <option key={i.id} value={i.id}>
+                      {i.nome}
+                    </option>
+                  ))}
+              </select>
+              <input
+                aria-label={`Importo della quota ${n + 1}`}
+                inputMode="decimal"
+                placeholder="Importo"
+                value={q.testo}
+                onChange={(e) => setQuote((l) => l.map((x) => (x.id === q.id ? { ...x, testo: e.target.value } : x)))}
+              />
+              <button
+                type="button"
+                className="icona-btn"
+                aria-label={`Togli la quota ${n + 1}`}
+                onClick={() => setQuote((l) => l.filter((x) => x.id !== q.id))}
+              >
+                ✕
+              </button>
+            </div>
+          ))}
+          {quote.length > 0 && (
+            <p className="resto-quota">
+              Resto a {immobileBase ? (immobileById.get(immobileBase)?.nome ?? 'immobile del contratto') : 'immobile del contratto'}:{' '}
+              <strong>{euro(Math.round(resto * 100) / 100)}</strong>
+            </p>
+          )}
+          <button
+            type="button"
+            className="btn piccolo"
+            onClick={() => setQuote((l) => [...l, { id: nuovoId(), immobile_id: '', testo: '' }])}
+          >
+            + Quota di un altro immobile
+          </button>
+        </div>
         <label className="campo-check">
           <input type="checkbox" checked={f.addebitato} onChange={(e) => set('addebitato', e.target.checked)} />
           <span>Addebitato/accreditato</span>

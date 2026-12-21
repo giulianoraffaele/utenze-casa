@@ -2,13 +2,13 @@ import { useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { FatturaItem } from '../components/FatturaItem'
 import { Fab, Pagina, SelettoreImmobile, Vuoto } from '../components/ui'
-import { annoDi, dataRif, euro, perDataDesc, somma } from '../lib/format'
+import { annoDi, dataRif, euro, perDataDesc } from '../lib/format'
 import { messaggioErrore, useDati, useTipiOrdinati } from '../lib/store'
 
 const BLOCCO = 60
 
 export default function Fatture() {
-  const { dati, fornitoreById, immobileDi, elimina } = useDati()
+  const { dati, fornitoreById, riguarda, importoPer, elimina } = useDati()
   const tipi = useTipiOrdinati()
   const [params, setParams] = useSearchParams()
   const [limite, setLimite] = useState(BLOCCO)
@@ -56,7 +56,7 @@ export default function Fatture() {
     const testo = q.trim().toLowerCase()
     return dati.fatture
       .filter((f) => {
-        if (imm && immobileDi(f) !== imm) return false
+        if (imm && !riguarda(f, imm)) return false
         if (tipo && f.tipo_utenza_id !== tipo) return false
         if (forn && f.fornitore_id !== forn) return false
         if (anno === 'nd' ? dataRif(f) : anno && String(annoDi(dataRif(f))) !== anno) return false
@@ -72,7 +72,7 @@ export default function Fatture() {
         return true
       })
       .sort(perDataDesc)
-  }, [dati.fatture, fornitoreById, immobileDi, q, imm, tipo, forn, anno, stato])
+  }, [dati.fatture, fornitoreById, riguarda, q, imm, tipo, forn, anno, stato])
 
   const filtriAttivi = !!(q || imm || tipo || forn || anno || stato)
 
@@ -156,7 +156,7 @@ export default function Fatture() {
         </div>
         <div className="filtri-sintesi">
           <span>
-            {filtrate.length} {filtrate.length === 1 ? 'fattura' : 'fatture'} · totale <strong>{euro(somma(filtrate))}</strong>
+            {filtrate.length} {filtrate.length === 1 ? 'fattura' : 'fatture'} · totale <strong>{euro(filtrate.reduce((t, f) => t + importoPer(f, imm), 0))}</strong>
           </span>
           {filtriAttivi && (
             <button className="btn-link" onClick={() => setParams({}, { replace: true })}>
@@ -188,7 +188,7 @@ export default function Fatture() {
       ) : (
         <ul className="lista">
           {filtrate.slice(0, limite).map((f) => (
-            <FatturaItem key={f.id} f={f} selezione={selezione} selezionata={scelte.has(f.id)} onToggle={toggle} />
+            <FatturaItem key={f.id} f={f} immobile={imm} selezione={selezione} selezionata={scelte.has(f.id)} onToggle={toggle} />
           ))}
         </ul>
       )}

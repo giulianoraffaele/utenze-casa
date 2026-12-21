@@ -5,21 +5,26 @@ import type { Fattura } from '../lib/types'
 
 export function FatturaItem({
   f,
+  immobile: immFiltro = '',
   selezione,
   selezionata,
   onToggle,
 }: {
   f: Fattura
+  /** Immobile scelto nei filtri: se la fattura è ripartita, ne mostra la quota. */
+  immobile?: string
   selezione?: boolean
   selezionata?: boolean
   onToggle?: (id: string) => void
 }) {
-  const { tipoById, fornitoreById, immobileById, immobileDi } = useDati()
+  const { tipoById, fornitoreById, immobileById, ripartizione, importoPer } = useDati()
   const tipo = f.tipo_utenza_id ? tipoById.get(f.tipo_utenza_id)?.nome : undefined
   const forn = f.fornitore_id ? fornitoreById.get(f.fornitore_id)?.fornitore : undefined
-  const immId = immobileDi(f)
-  const immobile = immId ? immobileById.get(immId)?.nome : undefined
-  const accredito = (f.importo ?? 0) < 0
+  const parti = ripartizione(f)
+  const immobili = parti.map((p) => (p.immobile_id ? immobileById.get(p.immobile_id)?.nome : undefined)).filter(Boolean)
+  const ripartita = parti.length > 1
+  const quota = immFiltro && ripartita ? importoPer(f, immFiltro) : null
+  const accredito = (quota ?? f.importo ?? 0) < 0
 
   const corpo = (
     <>
@@ -31,13 +36,26 @@ export function FatturaItem({
         <div className="item-desc">{f.descrizione || '—'}</div>
         <div className="item-meta">
           {dataIt(dataRif(f))}
-          {immobile && <span className="badge immobile">🏠 {immobile}</span>}
+          {immobili.map((n) => (
+            <span key={n} className="badge immobile">
+              🏠 {n}
+            </span>
+          ))}
           {!f.addebitato && <span className="badge avviso">⏳ Da addebitare</span>}
           {f.fattura_path && <span title="Fattura allegata">📄</span>}
           {f.allegato_path && <span title="Allegato">📎</span>}
         </div>
       </div>
-      <div className={'item-importo' + (accredito ? ' accredito' : '')}>{euro(f.importo)}</div>
+      <div className={'item-importo' + (accredito ? ' accredito' : '')}>
+        {quota != null ? (
+          <>
+            {euro(quota)}
+            <div className="item-quota">quota di {euro(f.importo)}</div>
+          </>
+        ) : (
+          euro(f.importo)
+        )}
+      </div>
     </>
   )
 

@@ -1,7 +1,7 @@
 import { useMemo, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { Fab, Markdown, Pagina, Riga, Vuoto } from '../components/ui'
-import { annoDi, dataIt, dataRif, euro, fornitoreAttivo, nuovoId, oggiIso, somma } from '../lib/format'
+import { annoDi, dataIt, dataRif, euro, fornitoreAttivo, nuovoId, oggiIso } from '../lib/format'
 import { messaggioErrore, useDati, useImmobiliOrdinati } from '../lib/store'
 import type { Immobile } from '../lib/types'
 import { FornitoreItem } from './Fornitori'
@@ -16,7 +16,7 @@ function periodo(i: Immobile) {
 const indirizzoCompleto = (i: Immobile) => [i.indirizzo, i.comune].filter(Boolean).join(', ')
 
 export default function Immobili() {
-  const { dati, immobileDi } = useDati()
+  const { dati, riguarda, importoPer } = useDati()
   const immobili = useImmobiliOrdinati()
   const anno = new Date().getFullYear()
 
@@ -26,7 +26,7 @@ export default function Immobili() {
         {immobili.map((i) => {
           const contratti = dati.fornitori.filter((f) => f.immobile_id === i.id)
           const attivi = contratti.filter((f) => fornitoreAttivo(f)).length
-          const fatture = dati.fatture.filter((f) => immobileDi(f) === i.id)
+          const fatture = dati.fatture.filter((f) => riguarda(f, i.id))
           const annoCorr = fatture.filter((f) => annoDi(dataRif(f)) === anno)
           const inUso = immobileInUso(i)
           return (
@@ -40,7 +40,7 @@ export default function Immobili() {
                 </div>
                 <div className="card-numeri">
                   <span>
-                    <strong>{euro(somma(annoCorr))}</strong> nel {anno}
+                    <strong>{euro(annoCorr.reduce((t, f) => t + importoPer(f, i.id), 0))}</strong> nel {anno}
                   </span>
                   <span>
                     {attivi} {attivi === 1 ? 'contratto attivo' : 'contratti attivi'} · {fatture.length}{' '}
@@ -61,7 +61,7 @@ export default function Immobili() {
 export function ImmobileDettaglio() {
   const { id } = useParams()
   const nav = useNavigate()
-  const { dati, immobileDi, elimina } = useDati()
+  const { dati, riguarda, importoPer, elimina } = useDati()
   const [errore, setErrore] = useState<string | null>(null)
   const i = dati.immobili.find((x) => x.id === id)
 
@@ -72,19 +72,19 @@ export function ImmobileDettaglio() {
         .sort((a, b) => Number(fornitoreAttivo(b)) - Number(fornitoreAttivo(a)) || a.descrizione.localeCompare(b.descrizione, 'it')),
     [dati.fornitori, id],
   )
-  const fatture = useMemo(() => dati.fatture.filter((f) => immobileDi(f) === id), [dati.fatture, immobileDi, id])
+  const fatture = useMemo(() => dati.fatture.filter((f) => riguarda(f, id ?? '')), [dati.fatture, riguarda, id])
   const perAnno = useMemo(() => {
     const m = new Map<number, { totale: number; n: number }>()
     for (const f of fatture) {
       const a = annoDi(dataRif(f))
       if (!a) continue
       const r = m.get(a) ?? { totale: 0, n: 0 }
-      r.totale += f.importo ?? 0
+      r.totale += importoPer(f, id ?? '')
       r.n++
       m.set(a, r)
     }
     return [...m.entries()].sort((a, b) => b[0] - a[0])
-  }, [fatture])
+  }, [fatture, importoPer, id])
 
   if (!i)
     return (

@@ -46,7 +46,7 @@ function useTema() {
 type Serie = { id: string; nome: string; colore: string }
 
 export default function Grafici() {
-  const { dati, immobileDi } = useDati()
+  const { dati, riguarda, importoPer } = useDati()
   const [imm, setImm] = useImmobileScelto()
   const tipi = useTipiOrdinati()
   const tema = useTema()
@@ -68,9 +68,9 @@ export default function Grafici() {
   const fatture = useMemo(
     () =>
       dati.fatture.filter(
-        (f) => dataRif(f) && (!tipo || f.tipo_utenza_id === tipo) && (!imm || immobileDi(f) === imm),
+        (f) => dataRif(f) && (!tipo || f.tipo_utenza_id === tipo) && riguarda(f, imm),
       ),
-    [dati.fatture, tipo, imm, immobileDi],
+    [dati.fatture, tipo, imm, riguarda],
   )
   const serieAttive = useMemo(
     () => (tipo ? serieTipi.filter((s) => s.id === tipo || (s.id === '__altre' && !tipi.slice(0, MAX_SERIE).some((t) => t.id === tipo))) : serieTipi),
@@ -92,7 +92,7 @@ export default function Grafici() {
     const m = new Map<string, number>()
     for (const f of fatture) {
       const k = `${serieDi(f)}|${annoDi(dataRif(f))}`
-      m.set(k, (m.get(k) ?? 0) + (f.importo ?? 0))
+      m.set(k, (m.get(k) ?? 0) + importoPer(f, imm))
     }
     return serieAttive
       .map((s) => ({ ...s, valori: anniVisibili.map((a) => Math.round((m.get(`${s.id}|${a}`) ?? 0) * 100) / 100) }))
@@ -106,7 +106,7 @@ export default function Grafici() {
       const d = dataRif(f)!
       if (Number(d.slice(0, 4)) !== anno) continue
       const k = `${serieDi(f)}|${Number(d.slice(5, 7)) - 1}`
-      m.set(k, (m.get(k) ?? 0) + (f.importo ?? 0))
+      m.set(k, (m.get(k) ?? 0) + importoPer(f, imm))
     }
     return serieAttive
       .map((s) => ({ ...s, valori: MESI.map((_, i) => Math.round((m.get(`${s.id}|${i}`) ?? 0) * 100) / 100) }))
@@ -122,7 +122,7 @@ export default function Grafici() {
         const mesi = MESI.map(() => 0)
         for (const f of fatture) {
           const d = dataRif(f)!
-          if (Number(d.slice(0, 4)) === a) mesi[Number(d.slice(5, 7)) - 1] += f.importo ?? 0
+          if (Number(d.slice(0, 4)) === a) mesi[Number(d.slice(5, 7)) - 1] += importoPer(f, imm)
         }
         let cum = 0
         const valori = mesi.map((v, m) => {
