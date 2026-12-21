@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { BUCKET } from '../config'
+import { dataIt, euro } from '../lib/format'
 import { useDati } from '../lib/store'
 import { supabase } from '../lib/supabase'
 
@@ -11,8 +12,8 @@ const PARALLELI = 4
  * o al documento che lo cita.
  */
 export function ImportaFile() {
-  const { dati } = useDati()
-  const [stato, setStato] = useState<{ fatti: number; totale: number; errori: string[]; ignorati: number } | null>(null)
+  const { dati, tipoById } = useDati()
+  const [stato, setStato] = useState<{ fatti: number; totale: number; errori: string[]; ignorati: string[] } | null>(null)
   const [inCorso, setInCorso] = useState(false)
 
   // nome del file -> percorso nell'archivio
@@ -29,11 +30,31 @@ export function ImportaFile() {
     return m
   }, [dati.fatture, dati.documenti])
 
+  /** I nomi AppSheet sono "<riga>.<colonna>.<ora>.pdf": dalla riga si risale alla fattura o al documento. */
+  function spiega(nome: string): string {
+    if (!/^[0-9a-f]{8}\.[A-Za-z]+\.\d+\./i.test(nome)) return 'non è un file di HomeAPP (il nome non segue lo schema di AppSheet).'
+    const [riga, colonna] = nome.split('.')
+    const fattura = dati.fatture.find((f) => f.id === riga)
+    if (fattura) {
+      const tipo = fattura.tipo_utenza_id ? tipoById.get(fattura.tipo_utenza_id)?.nome : undefined
+      const cosa = `${tipo ?? 'fattura'} del ${dataIt(fattura.data_emissione)}, ${euro(fattura.importo)}`
+      return `vecchia versione del campo «${colonna}» della fattura ${cosa}: in HomeAPP era stata sostituita con un altro file.`
+    }
+    const doc = dati.documenti.find((d) => d.id === riga)
+    if (doc) return `vecchia versione del documento «${doc.descrizione ?? ''}» del ${dataIt(doc.data)}: in HomeAPP era stato sostituito.`
+    return `apparteneva a una ${colonna === 'Documento' ? 'riga di documento' : 'fattura'} eliminata in HomeAPP (codice ${riga}).`
+  }
+
   async function importa(lista: FileList | null) {
     if (!lista?.length) return
     const file = [...lista]
     const daCaricare = file.filter((f) => attesi.has(f.name))
-    const s = { fatti: 0, totale: daCaricare.length, errori: [] as string[], ignorati: file.length - daCaricare.length }
+    const s = {
+      fatti: 0,
+      totale: daCaricare.length,
+      errori: [] as string[],
+      ignorati: file.filter((f) => !attesi.has(f.name)).map((f) => f.name),
+    }
     setStato({ ...s })
     setInCorso(true)
     let i = 0
@@ -75,9 +96,21 @@ export function ImportaFile() {
         <p className={'msg ' + (stato.errori.length ? 'errore' : 'info')}>
           {inCorso ? 'Caricamento in corso: ' : 'Completato: '}
           {stato.fatti} di {stato.totale} file caricati
-          {stato.ignorati > 0 && ` · ${stato.ignorati} file non citati da nessuna fattura (ignorati)`}
+          {stato.ignorati.length > 0 && ` · ${stato.ignorati.length} file non citati da nessuna fattura (ignorati, elenco qui sotto)`}
           {stato.errori.length > 0 && ` · ${stato.errori.length} errori`}
         </p>
+      )}
+      {stato && stato.ignorati.length > 0 && (
+        <div className="msg">
+          <strong>File ignorati</strong>
+          <ul>
+            {stato.ignorati.map((n) => (
+              <li key={n}>
+                <code>{n}</code> — {spiega(n)}
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
       {stato && stato.errori.length > 0 && (
         <details>
