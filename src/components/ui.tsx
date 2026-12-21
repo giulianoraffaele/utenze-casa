@@ -120,7 +120,7 @@ export function CampoFile({
       {!attuale && !nuovo && (
         <input
           type="file"
-          accept="application/pdf,image/*"
+          accept="application/pdf,image/*,.xlsx,.xls,.ods,.docx,.doc,.odt,.csv,.txt,.zip,.eml,.msg"
           onChange={(e) => {
             onNuovo(e.target.files?.[0] ?? null)
             e.target.value = ''

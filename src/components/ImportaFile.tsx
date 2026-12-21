@@ -36,6 +36,11 @@ export function ImportaFile() {
     const [riga, colonna] = nome.split('.')
     const fattura = dati.fatture.find((f) => f.id === riga)
     if (fattura) {
+      const campo = colonna === 'Allegato' ? fattura.allegato_path : fattura.fattura_path
+      if (!campo) {
+        const tipo = fattura.tipo_utenza_id ? tipoById.get(fattura.tipo_utenza_id)?.nome : undefined
+        return `era stato tolto dalla fattura ${tipo ?? ''} del ${dataIt(fattura.data_emissione)}, ${euro(fattura.importo)}: oggi il suo campo «${colonna}» è vuoto. Se ti serve, ricollegalo da Modifica fattura.`
+      }
       const tipo = fattura.tipo_utenza_id ? tipoById.get(fattura.tipo_utenza_id)?.nome : undefined
       const cosa = `${tipo ?? 'fattura'} del ${dataIt(fattura.data_emissione)}, ${euro(fattura.importo)}`
       return `vecchia versione del campo «${colonna}» della fattura ${cosa}: in HomeAPP era stata sostituita con un altro file.`
@@ -85,7 +90,6 @@ export function ImportaFile() {
       <input
         type="file"
         multiple
-        accept="application/pdf,image/*"
         disabled={inCorso || attesi.size === 0}
         onChange={(e) => {
           void importa(e.target.files)
