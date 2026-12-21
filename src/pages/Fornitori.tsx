@@ -1,9 +1,9 @@
 import { useMemo, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { FatturaItem } from '../components/FatturaItem'
-import { BottoneFile, Fab, Markdown, Pagina, Riga, Vuoto } from '../components/ui'
+import { BottoneFile, Fab, Markdown, Pagina, Riga, SelettoreImmobile, Vuoto } from '../components/ui'
 import { dataIt, euro, fornitoreAttivo, nuovoId, perDataDesc, somma } from '../lib/format'
-import { messaggioErrore, useDati, useTipiOrdinati } from '../lib/store'
+import { messaggioErrore, useDati, useImmobiliOrdinati, useTipiOrdinati } from '../lib/store'
 import type { Fornitore } from '../lib/types'
 
 function periodo(f: Fornitore) {
@@ -12,8 +12,9 @@ function periodo(f: Fornitore) {
 }
 
 export function FornitoreItem({ f }: { f: Fornitore }) {
-  const { tipoById } = useDati()
+  const { tipoById, immobileById } = useDati()
   const attivo = fornitoreAttivo(f)
+  const immobile = f.immobile_id ? immobileById.get(f.immobile_id)?.nome : undefined
   return (
     <li>
       <Link to={`/fornitori/${f.id}`} className="item">
@@ -24,6 +25,7 @@ export function FornitoreItem({ f }: { f: Fornitore }) {
             {f.tipo_utenza_id && ` · ${tipoById.get(f.tipo_utenza_id)?.nome ?? ''}`}
           </div>
           <div className="item-meta">
+            {immobile && <span className="badge immobile">🏠 {immobile}</span>}
             {periodo(f)}
             <span className={'badge ' + (attivo ? 'ok' : 'spento')}>{attivo ? 'Attivo' : 'Cessato'}</span>
           </div>
@@ -34,25 +36,33 @@ export function FornitoreItem({ f }: { f: Fornitore }) {
 }
 
 export default function Fornitori() {
-  const { dati, tipoById } = useDati()
+  const { dati, tipoById, immobileById } = useDati()
   const [params, setParams] = useSearchParams()
   const vista = params.get('vista') ?? 'attivi'
+  const imm = params.get('imm') ?? ''
   const q = (params.get('q') ?? '').toLowerCase()
 
   const lista = useMemo(
     () =>
       dati.fornitori
         .filter((f) => (vista === 'tutti' ? true : vista === 'attivi' ? fornitoreAttivo(f) : !fornitoreAttivo(f)))
+        .filter((f) => !imm || f.immobile_id === imm)
         .filter(
           (f) =>
             !q ||
-            [f.fornitore, f.descrizione, f.note, f.tipo_utenza_id && tipoById.get(f.tipo_utenza_id)?.nome]
+            [
+              f.fornitore,
+              f.descrizione,
+              f.note,
+              f.tipo_utenza_id && tipoById.get(f.tipo_utenza_id)?.nome,
+              f.immobile_id && immobileById.get(f.immobile_id)?.nome,
+            ]
               .join(' ')
               .toLowerCase()
               .includes(q),
         )
         .sort((a, b) => a.descrizione.localeCompare(b.descrizione, 'it')),
-    [dati.fornitori, tipoById, vista, q],
+    [dati.fornitori, tipoById, immobileById, vista, imm, q],
   )
 
   const imposta = (k: string, v: string) => {
@@ -76,6 +86,7 @@ export default function Fornitori() {
             </button>
           ))}
         </div>
+        <SelettoreImmobile valore={imm} onCambia={(v) => imposta('imm', v)} />
         <input
           type="search"
           className="cerca"
@@ -93,7 +104,7 @@ export default function Fornitori() {
           ))}
         </ul>
       )}
-      <Fab to="/fornitori/nuovo" etichetta="Nuovo fornitore" />
+      <Fab to={imm ? `/fornitori/nuovo?immobile=${imm}` : '/fornitori/nuovo'} etichetta="Nuovo fornitore" />
     </Pagina>
   )
 }
@@ -101,7 +112,7 @@ export default function Fornitori() {
 export function FornitoreDettaglio() {
   const { id } = useParams()
   const nav = useNavigate()
-  const { dati, tipoById, elimina } = useDati()
+  const { dati, tipoById, immobileById, elimina } = useDati()
   const [errore, setErrore] = useState<string | null>(null)
   const [tutte, setTutte] = useState(false)
   const f = dati.fornitori.find((x) => x.id === id)
@@ -149,6 +160,13 @@ export function FornitoreDettaglio() {
       <dl className="card dettagli">
         <Riga etichetta="Fornitore">{f.fornitore}</Riga>
         <Riga etichetta="Utenza">{tipo ? <Link to={`/utenze/${tipo.id}`}>{tipo.nome}</Link> : '—'}</Riga>
+        <Riga etichetta="Immobile">
+          {f.immobile_id && immobileById.get(f.immobile_id) ? (
+            <Link to={`/immobili/${f.immobile_id}`}>{immobileById.get(f.immobile_id)!.nome}</Link>
+          ) : (
+            '—'
+          )}
+        </Riga>
         <Riga etichetta="Dal">{dataIt(f.dal)}</Riga>
         <Riga etichetta="Al">{dataIt(f.al)}</Riga>
         <Riga etichetta="Stato">
@@ -228,6 +246,7 @@ export function FornitoreForm() {
   const nav = useNavigate()
   const { dati, salva } = useDati()
   const tipi = useTipiOrdinati()
+  const immobili = useImmobiliOrdinati()
   const esistente = id ? dati.fornitori.find((x) => x.id === id) : undefined
   const [f, setF] = useState<Fornitore>(
     () =>
@@ -236,6 +255,7 @@ export function FornitoreForm() {
         fornitore: '',
         descrizione: '',
         tipo_utenza_id: params.get('tipo'),
+        immobile_id: params.get('immobile') ?? (immobili.length === 1 ? immobili[0].id : null),
         dal: null,
         al: null,
         note: '',
@@ -288,6 +308,17 @@ export function FornitoreForm() {
             onChange={(e) => set('descrizione', e.target.value)}
             placeholder="es. Enel Energia - gas via ..."
           />
+        </label>
+        <label className="campo">
+          <span>Immobile</span>
+          <select required value={f.immobile_id ?? ''} onChange={(e) => set('immobile_id', e.target.value || null)}>
+            <option value="">—</option>
+            {immobili.map((i) => (
+              <option key={i.id} value={i.id}>
+                {i.nome}
+              </option>
+            ))}
+          </select>
         </label>
         <label className="campo">
           <span>Utenza</span>

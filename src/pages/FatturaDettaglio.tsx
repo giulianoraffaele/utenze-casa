@@ -6,7 +6,7 @@ import { messaggioErrore, useDati } from '../lib/store'
 
 export default function FatturaDettaglio() {
   const { id } = useParams()
-  const { dati, tipoById, fornitoreById, elimina } = useDati()
+  const { dati, tipoById, fornitoreById, immobileById, immobileDi, elimina } = useDati()
   const nav = useNavigate()
   const [errore, setErrore] = useState<string | null>(null)
   const f = dati.fatture.find((x) => x.id === id)
@@ -21,6 +21,8 @@ export default function FatturaDettaglio() {
   const tipo = f.tipo_utenza_id ? tipoById.get(f.tipo_utenza_id) : undefined
   const forn = f.fornitore_id ? fornitoreById.get(f.fornitore_id) : undefined
   const accredito = (f.importo ?? 0) < 0
+  const immId = immobileDi(f)
+  const immobile = immId ? immobileById.get(immId) : undefined
 
   async function cancella() {
     if (!confirm('Eliminare questa fattura e i relativi file? L\'operazione non si può annullare.')) return
@@ -55,6 +57,7 @@ export default function FatturaDettaglio() {
       </div>
 
       <dl className="card dettagli">
+        <Riga etichetta="Immobile">{immobile ? <Link to={`/immobili/${immobile.id}`}>{immobile.nome}</Link> : '—'}</Riga>
         <Riga etichetta="Utenza">{tipo ? <Link to={`/utenze/${tipo.id}`}>{tipo.nome}</Link> : '—'}</Riga>
         <Riga etichetta="Fornitore">
           {forn ? <Link to={`/fornitori/${forn.id}`}>{forn.descrizione}</Link> : '—'}

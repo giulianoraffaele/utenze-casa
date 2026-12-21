@@ -14,9 +14,11 @@ export function FatturaItem({
   selezionata?: boolean
   onToggle?: (id: string) => void
 }) {
-  const { tipoById, fornitoreById } = useDati()
+  const { tipoById, fornitoreById, immobileById, immobileDi } = useDati()
   const tipo = f.tipo_utenza_id ? tipoById.get(f.tipo_utenza_id)?.nome : undefined
   const forn = f.fornitore_id ? fornitoreById.get(f.fornitore_id)?.fornitore : undefined
+  const immId = immobileDi(f)
+  const immobile = immId ? immobileById.get(immId)?.nome : undefined
   const accredito = (f.importo ?? 0) < 0
 
   const corpo = (
@@ -29,6 +31,7 @@ export function FatturaItem({
         <div className="item-desc">{f.descrizione || '—'}</div>
         <div className="item-meta">
           {dataIt(dataRif(f))}
+          {immobile && <span className="badge immobile">🏠 {immobile}</span>}
           {!f.addebitato && <span className="badge avviso">⏳ Da addebitare</span>}
           {f.fattura_path && <span title="Fattura allegata">📄</span>}
           {f.allegato_path && <span title="Allegato">📎</span>}

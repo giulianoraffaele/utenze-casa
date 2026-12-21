@@ -13,9 +13,10 @@ documenti contrattuali, scadenze e grafici di spesa. Sostituisce l'app AppSheet
 
 | Sezione | Cosa fa |
 |---|---|
-| Riepilogo | Spesa netta dell'anno e confronto con lo stesso periodo dell'anno precedente, fatture da addebitare, spesa per utenza, ultime fatture |
+| Riepilogo | Per tutti gli immobili o per uno solo: spesa netta dell'anno e confronto con lo stesso periodo dell'anno precedente, fatture da addebitare, spesa per utenza, ultime fatture |
 | Fatture | Elenco ordinato per data di emissione, ricerca, filtri per utenza/fornitore/anno/stato, totale dei risultati, selezione multipla ed eliminazione; scheda con PDF della fattura e allegato; accrediti (importi negativi) in verde |
-| Fornitori | Contratti attivi e cessati, con le loro fatture e i documenti contrattuali |
+| Immobili | Gli immobili di cui gestire le utenze (titolo, utilizzo, periodo), con i loro contratti e la spesa anno per anno; se ne possono aggiungere di nuovi |
+| Fornitori | Contratti attivi e cessati, ciascuno legato a un immobile, con le loro fatture e i documenti contrattuali |
 | Utenze | Tipi di utenza con fornitori, bollette e spesa dell'anno |
 | Grafici | Spesa annuale e mensile per utenza, confronto progressivo tra anni, dati anche in tabella |
 | Account | Account Google in uso, uscita, importazione dei PDF di HomeAPP |
@@ -41,7 +42,9 @@ Le note supportano il formato Markdown.
      *Redirect URLs* = `https://giulianoraffaele.github.io/utenze-casa/`.
    - *SQL Editor*: esegui `supabase/03_accesso_google.sql` con le email Google
      delle persone autorizzate. Solo loro possono creare un account e vedere i dati.
-3. **Chiave pubblica** – In GitHub: *Settings > Secrets and variables > Actions >
+3. **Immobili** – *SQL Editor*: esegui `supabase/04_immobili.sql` (tabella degli
+   immobili, collegamento dei contratti esistenti all'immobile).
+4. **Chiave pubblica** – In GitHub: *Settings > Secrets and variables > Actions >
    Variables* crea la variabile `VITE_SUPABASE_KEY` con la chiave *publishable*
    del progetto Supabase. È una chiave pubblica: i dati sono protetti dalle
    regole di sicurezza del database.

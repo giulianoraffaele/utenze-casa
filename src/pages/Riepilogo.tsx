@@ -1,9 +1,9 @@
 import { useMemo } from 'react'
 import { Link } from 'react-router-dom'
 import { FatturaItem } from '../components/FatturaItem'
-import { Fab, Pagina, Vuoto } from '../components/ui'
+import { Fab, Pagina, SelettoreImmobile, Vuoto } from '../components/ui'
 import { dataRif, euro, oggiIso, perDataDesc, somma } from '../lib/format'
-import { useDati, useTipiOrdinati } from '../lib/store'
+import { useDati, useImmobileScelto, useTipiOrdinati } from '../lib/store'
 import type { Fattura } from '../lib/types'
 
 function variazione(attuale: number, precedente: number) {
@@ -18,7 +18,14 @@ function variazione(attuale: number, precedente: number) {
 }
 
 export default function Riepilogo() {
-  const { dati } = useDati()
+  const { dati, immobileDi, immobileById } = useDati()
+  const [imm, setImm] = useImmobileScelto()
+  // Con un immobile scelto, tutti i numeri riguardano solo le sue fatture.
+  const fatture = useMemo(
+    () => (imm ? dati.fatture.filter((f) => immobileDi(f) === imm) : dati.fatture),
+    [dati.fatture, immobileDi, imm],
+  )
+  const q = imm ? `imm=${imm}&` : ''
   const tipi = useTipiOrdinati()
   const oggi = oggiIso()
   const anno = Number(oggi.slice(0, 4))
@@ -29,10 +36,10 @@ export default function Riepilogo() {
       const d = dataRif(f)
       return !!d && d >= da && d <= a
     }
-    const correnti = dati.fatture.filter(tra(`${anno}-01-01`, oggi))
-    const stessoPeriodo = dati.fatture.filter(tra(`${anno - 1}-01-01`, `${anno - 1}-${mmgg}`))
-    const annoPrec = dati.fatture.filter(tra(`${anno - 1}-01-01`, `${anno - 1}-12-31`))
-    const daAddebitare = dati.fatture.filter((f) => !f.addebitato).sort(perDataDesc)
+    const correnti = fatture.filter(tra(`${anno}-01-01`, oggi))
+    const stessoPeriodo = fatture.filter(tra(`${anno - 1}-01-01`, `${anno - 1}-${mmgg}`))
+    const annoPrec = fatture.filter(tra(`${anno - 1}-01-01`, `${anno - 1}-12-31`))
+    const daAddebitare = fatture.filter((f) => !f.addebitato).sort(perDataDesc)
     const perTipo = tipi
       .map((t) => ({
         t,
@@ -49,16 +56,27 @@ export default function Riepilogo() {
       nCorrenti: correnti.length,
       daAddebitare,
       perTipo,
-      ultime: [...dati.fatture].sort(perDataDesc).slice(0, 5),
+      ultime: [...fatture].sort(perDataDesc).slice(0, 5),
     }
-  }, [dati.fatture, tipi, anno, oggi, mmgg])
+  }, [fatture, tipi, anno, oggi, mmgg])
 
   const v = variazione(s.totale, s.totalePeriodoPrec)
 
   return (
-    <Pagina titolo="Riepilogo">
+    <Pagina
+      titolo="Riepilogo"
+      azioni={
+        <Link to="/account" className="icona-btn solo-mobile" aria-label="Account" title="Account">
+          👤
+        </Link>
+      }
+    >
+      {dati.immobili.length > 1 && <SelettoreImmobile valore={imm} onCambia={setImm} />}
       <div className="card hero">
-        <div className="hero-etichetta">Spesa netta {anno}</div>
+        <div className="hero-etichetta">
+          Spesa netta {anno}
+          {imm && ` · ${immobileById.get(imm)?.nome ?? ''}`}
+        </div>
         <div className="hero-numero">{euro(s.totale)}</div>
         <div className="hero-sotto">
           {s.nCorrenti} fatture
@@ -75,12 +93,12 @@ export default function Riepilogo() {
       </div>
 
       <div className="tiles">
-        <Link to="/fatture?stato=da" className="card tile">
+        <Link to={`/fatture?${q}stato=da`} className="card tile">
           <div className="tile-etichetta">Da addebitare</div>
           <div className="tile-numero">{s.daAddebitare.length}</div>
           <div className="tile-sotto">{euro(somma(s.daAddebitare))}</div>
         </Link>
-        <Link to={`/fatture?anno=${anno - 1}`} className="card tile">
+        <Link to={`/fatture?${q}anno=${anno - 1}`} className="card tile">
           <div className="tile-etichetta">Totale {anno - 1}</div>
           <div className="tile-numero">{euro(s.totaleAnnoPrec)}</div>
           <div className="tile-sotto">anno intero</div>
@@ -106,7 +124,7 @@ export default function Riepilogo() {
                 return (
                   <tr key={t.id}>
                     <td>
-                      <Link to={`/fatture?tipo=${t.id}&anno=${anno}`}>{t.nome}</Link>
+                      <Link to={`/fatture?${q}tipo=${t.id}&anno=${anno}`}>{t.nome}</Link>
                     </td>
                     <td className="num">
                       <strong className={ora < 0 ? 'accredito' : ''}>{euro(ora)}</strong>
@@ -125,7 +143,7 @@ export default function Riepilogo() {
         <>
           <div className="sezione-testa">
             <h2 className="titolo-sezione">Da addebitare</h2>
-            <Link to="/fatture?stato=da" className="btn-link">
+            <Link to={`/fatture?${q}stato=da`} className="btn-link">
               Vedi tutte
             </Link>
           </div>
@@ -139,7 +157,7 @@ export default function Riepilogo() {
 
       <div className="sezione-testa">
         <h2 className="titolo-sezione">Ultime fatture</h2>
-        <Link to="/fatture" className="btn-link">
+        <Link to={`/fatture?${q}`} className="btn-link">
           Vedi tutte
         </Link>
       </div>
@@ -152,7 +170,7 @@ export default function Riepilogo() {
           ))}
         </ul>
       )}
-      <Fab to="/fatture/nuova" etichetta="Nuova fattura" />
+      <Fab to={imm ? `/fatture/nuova?immobile=${imm}` : '/fatture/nuova'} etichetta="Nuova fattura" />
     </Pagina>
   )
 }

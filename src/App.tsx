@@ -10,6 +10,7 @@ import FatturaDettaglio from './pages/FatturaDettaglio'
 import FatturaForm from './pages/FatturaForm'
 import Fatture from './pages/Fatture'
 import Fornitori, { FornitoreDettaglio, FornitoreForm } from './pages/Fornitori'
+import Immobili, { ImmobileDettaglio, ImmobileForm } from './pages/Immobili'
 import Riepilogo from './pages/Riepilogo'
 import Utenze, { UtenzaDettaglio, UtenzaForm } from './pages/Utenze'
 
@@ -19,6 +20,7 @@ const Grafici = lazy(() => import('./pages/Grafici'))
 const VOCI = [
   { to: '/', label: 'Riepilogo', icona: '🏠', fine: true },
   { to: '/fatture', label: 'Fatture', icona: '🧾' },
+  { to: '/immobili', label: 'Immobili', icona: '🏘️' },
   { to: '/fornitori', label: 'Fornitori', icona: '🏢' },
   { to: '/utenze', label: 'Utenze', icona: '💡' },
   { to: '/grafici', label: 'Grafici', icona: '📊' },
@@ -76,6 +78,10 @@ function Shell() {
             <Route path="/fatture/nuova" element={<FatturaForm key="nuova" />} />
             <Route path="/fatture/:id" element={<FatturaDettaglio />} />
             <Route path="/fatture/:id/modifica" element={<FatturaForm />} />
+            <Route path="/immobili" element={<Immobili />} />
+            <Route path="/immobili/nuovo" element={<ImmobileForm key="nuovo" />} />
+            <Route path="/immobili/:id" element={<ImmobileDettaglio />} />
+            <Route path="/immobili/:id/modifica" element={<ImmobileForm />} />
             <Route path="/fornitori" element={<Fornitori />} />
             <Route path="/fornitori/nuovo" element={<FornitoreForm key="nuovo" />} />
             <Route path="/fornitori/:id" element={<FornitoreDettaglio />} />

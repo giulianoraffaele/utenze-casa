@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { BUCKET } from '../config'
 import { supabase } from './supabase'
-import type { Dati, Documento, Fattura, Fornitore, Tabella, TipoUtenza } from './types'
+import type { Dati, Documento, Fattura, Fornitore, Immobile, Tabella, TipoUtenza } from './types'
 
 const PAGINA = 1000
 
@@ -20,6 +20,7 @@ async function leggiTutto<T>(tabella: Tabella): Promise<T[]> {
 }
 
 const chiaveDati: Record<Tabella, keyof Dati> = {
+  immobili: 'immobili',
   tipi_utenza: 'tipi',
   fornitori: 'fornitori',
   fatture: 'fatture',
@@ -30,7 +31,7 @@ const chiaveDati: Record<Tabella, keyof Dati> = {
 export function messaggioErrore(e: unknown): string {
   const msg = e instanceof Error ? e.message : String(e)
   if (/foreign key/i.test(msg))
-    return 'Impossibile eliminare: ci sono altri dati collegati (fatture, fornitori o documenti). Eliminali o spostali prima.'
+    return 'Impossibile eliminare: ci sono altri dati collegati (fatture, fornitori, documenti o immobili). Eliminali o spostali prima.'
   if (/row-level security|permission denied/i.test(msg))
     return 'Non hai i permessi per questa operazione.'
   if (/Failed to fetch|NetworkError/i.test(msg)) return 'Connessione assente: riprova quando sei online.'
@@ -44,11 +45,14 @@ interface Store {
   ricarica: () => Promise<void>
   tipoById: Map<string, TipoUtenza>
   fornitoreById: Map<string, Fornitore>
+  immobileById: Map<string, Immobile>
+  /** Immobile di una fattura, ricavato dal suo contratto (fornitore). */
+  immobileDi: (f: Fattura) => string | null
   salva: <T extends { id: string }>(tabella: Tabella, riga: T) => Promise<T>
   elimina: (tabella: Tabella, ids: string[]) => Promise<void>
 }
 
-const vuoto: Dati = { tipi: [], fornitori: [], fatture: [], documenti: [] }
+const vuoto: Dati = { immobili: [], tipi: [], fornitori: [], fatture: [], documenti: [] }
 const Ctx = createContext<Store | null>(null)
 
 export function DataProvider({ children }: { children: ReactNode }) {
@@ -60,7 +64,8 @@ export function DataProvider({ children }: { children: ReactNode }) {
     setCaricamento(true)
     setErrore(null)
     try {
-      const [tipi, fornitori, fatture, documenti] = await Promise.all([
+      const [immobili, tipi, fornitori, fatture, documenti] = await Promise.all([
+        leggiTutto<Immobile>('immobili'),
         leggiTutto<TipoUtenza>('tipi_utenza'),
         leggiTutto<Fornitore>('fornitori'),
         leggiTutto<Fattura>('fatture'),
@@ -68,7 +73,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       ])
       // Gli importi "numeric" arrivano come numeri, ma per sicurezza li normalizziamo.
       for (const f of fatture) f.importo = f.importo == null ? null : Number(f.importo)
-      setDati({ tipi, fornitori, fatture, documenti })
+      setDati({ immobili, tipi, fornitori, fatture, documenti })
     } catch (e) {
       setErrore(messaggioErrore(e))
     } finally {
@@ -120,10 +125,15 @@ export function DataProvider({ children }: { children: ReactNode }) {
 
   const tipoById = useMemo(() => new Map(dati.tipi.map((t) => [t.id, t])), [dati.tipi])
   const fornitoreById = useMemo(() => new Map(dati.fornitori.map((f) => [f.id, f])), [dati.fornitori])
+  const immobileById = useMemo(() => new Map(dati.immobili.map((i) => [i.id, i])), [dati.immobili])
+  const immobileDi = useCallback(
+    (f: Fattura) => (f.fornitore_id ? (fornitoreById.get(f.fornitore_id)?.immobile_id ?? null) : null),
+    [fornitoreById],
+  )
 
   const valore = useMemo(
-    () => ({ dati, caricamento, errore, ricarica, tipoById, fornitoreById, salva, elimina }),
-    [dati, caricamento, errore, ricarica, tipoById, fornitoreById, salva, elimina],
+    () => ({ dati, caricamento, errore, ricarica, tipoById, fornitoreById, immobileById, immobileDi, salva, elimina }),
+    [dati, caricamento, errore, ricarica, tipoById, fornitoreById, immobileById, immobileDi, salva, elimina],
   )
   return <Ctx.Provider value={valore}>{children}</Ctx.Provider>
 }
@@ -132,6 +142,32 @@ export function useDati(): Store {
   const s = useContext(Ctx)
   if (!s) throw new Error('useDati fuori da DataProvider')
   return s
+}
+
+/** Immobili: prima quelli in uso, poi i più recenti. */
+export function useImmobiliOrdinati(): Immobile[] {
+  const { dati } = useDati()
+  return useMemo(
+    () =>
+      [...dati.immobili].sort(
+        (a, b) => Number(!!a.al) - Number(!!b.al) || (b.dal ?? '').localeCompare(a.dal ?? '') || a.nome.localeCompare(b.nome, 'it'),
+      ),
+    [dati.immobili],
+  )
+}
+
+/** Immobile scelto nei filtri, ricordato sul dispositivo ('' = tutti). */
+export function useImmobileScelto(): [string, (id: string) => void] {
+  const [id, setId] = useState(() => localStorage.getItem('immobile') ?? '')
+  const { immobileById, dati } = useDati()
+  const valido = id && (dati.immobili.length === 0 || immobileById.has(id)) ? id : ''
+  return [
+    valido,
+    (nuovo: string) => {
+      localStorage.setItem('immobile', nuovo)
+      setId(nuovo)
+    },
+  ]
 }
 
 /** Tipi di utenza in ordine alfabetico: l'ordine fissa anche il colore nei grafici. */

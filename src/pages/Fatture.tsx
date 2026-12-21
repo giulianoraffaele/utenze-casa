@@ -1,14 +1,14 @@
 import { useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { FatturaItem } from '../components/FatturaItem'
-import { Fab, Pagina, Vuoto } from '../components/ui'
+import { Fab, Pagina, SelettoreImmobile, Vuoto } from '../components/ui'
 import { annoDi, dataRif, euro, perDataDesc, somma } from '../lib/format'
 import { messaggioErrore, useDati, useTipiOrdinati } from '../lib/store'
 
 const BLOCCO = 60
 
 export default function Fatture() {
-  const { dati, fornitoreById, elimina } = useDati()
+  const { dati, fornitoreById, immobileDi, elimina } = useDati()
   const tipi = useTipiOrdinati()
   const [params, setParams] = useSearchParams()
   const [limite, setLimite] = useState(BLOCCO)
@@ -17,6 +17,7 @@ export default function Fatture() {
   const [errore, setErrore] = useState<string | null>(null)
 
   const q = params.get('q') ?? ''
+  const imm = params.get('imm') ?? ''
   const tipo = params.get('tipo') ?? ''
   const forn = params.get('forn') ?? ''
   const anno = params.get('anno') ?? ''
@@ -28,6 +29,7 @@ export default function Fatture() {
     else p.delete(k)
     // Cambiando utenza, il fornitore scelto potrebbe non essere più coerente.
     if (k === 'tipo' && forn && fornitoreById.get(forn)?.tipo_utenza_id !== v && v) p.delete('forn')
+    if (k === 'imm' && forn && fornitoreById.get(forn)?.immobile_id !== v && v) p.delete('forn')
     setParams(p, { replace: true })
     setLimite(BLOCCO)
   }
@@ -45,14 +47,16 @@ export default function Fatture() {
     () =>
       dati.fornitori
         .filter((f) => !tipo || f.tipo_utenza_id === tipo)
+        .filter((f) => !imm || f.immobile_id === imm)
         .sort((a, b) => a.descrizione.localeCompare(b.descrizione, 'it')),
-    [dati.fornitori, tipo],
+    [dati.fornitori, tipo, imm],
   )
 
   const filtrate = useMemo(() => {
     const testo = q.trim().toLowerCase()
     return dati.fatture
       .filter((f) => {
+        if (imm && immobileDi(f) !== imm) return false
         if (tipo && f.tipo_utenza_id !== tipo) return false
         if (forn && f.fornitore_id !== forn) return false
         if (anno === 'nd' ? dataRif(f) : anno && String(annoDi(dataRif(f))) !== anno) return false
@@ -68,9 +72,9 @@ export default function Fatture() {
         return true
       })
       .sort(perDataDesc)
-  }, [dati.fatture, fornitoreById, q, tipo, forn, anno, stato])
+  }, [dati.fatture, fornitoreById, immobileDi, q, imm, tipo, forn, anno, stato])
 
-  const filtriAttivi = !!(q || tipo || forn || anno || stato)
+  const filtriAttivi = !!(q || imm || tipo || forn || anno || stato)
 
   function toggle(id: string) {
     setScelte((s) => {
@@ -117,6 +121,7 @@ export default function Fatture() {
           value={q}
           onChange={(e) => imposta('q', e.target.value)}
         />
+        <SelettoreImmobile valore={imm} onCambia={(v) => imposta('imm', v)} />
         <div className="filtri-riga">
           <select value={tipo} onChange={(e) => imposta('tipo', e.target.value)} aria-label="Utenza">
             <option value="">Tutte le utenze</option>
@@ -192,7 +197,7 @@ export default function Fatture() {
           Mostra altre ({filtrate.length - limite})
         </button>
       )}
-      {!selezione && <Fab to="/fatture/nuova" etichetta="Nuova fattura" />}
+      {!selezione && <Fab to={imm ? `/fatture/nuova?immobile=${imm}` : '/fatture/nuova'} etichetta="Nuova fattura" />}
     </Pagina>
   )
 }

@@ -11,9 +11,9 @@ import {
   type ChartOptions,
 } from 'chart.js'
 import { Bar, Line } from 'react-chartjs-2'
-import { Pagina, Vuoto } from '../components/ui'
+import { Pagina, SelettoreImmobile, Vuoto } from '../components/ui'
 import { annoDi, dataRif, euro, euroTondo, MESI } from '../lib/format'
-import { useDati, useTipiOrdinati } from '../lib/store'
+import { useDati, useImmobileScelto, useTipiOrdinati } from '../lib/store'
 import type { Fattura } from '../lib/types'
 
 ChartJS.register(BarElement, CategoryScale, LinearScale, LineElement, PointElement, Tooltip, Legend)
@@ -46,7 +46,8 @@ function useTema() {
 type Serie = { id: string; nome: string; colore: string }
 
 export default function Grafici() {
-  const { dati } = useDati()
+  const { dati, immobileDi } = useDati()
+  const [imm, setImm] = useImmobileScelto()
   const tipi = useTipiOrdinati()
   const tema = useTema()
   const annoCorrente = new Date().getFullYear()
@@ -65,8 +66,11 @@ export default function Grafici() {
     serieTipi.some((s) => s.id === f.tipo_utenza_id) ? (f.tipo_utenza_id as string) : '__altre'
 
   const fatture = useMemo(
-    () => dati.fatture.filter((f) => dataRif(f) && (!tipo || f.tipo_utenza_id === tipo)),
-    [dati.fatture, tipo],
+    () =>
+      dati.fatture.filter(
+        (f) => dataRif(f) && (!tipo || f.tipo_utenza_id === tipo) && (!imm || immobileDi(f) === imm),
+      ),
+    [dati.fatture, tipo, imm, immobileDi],
   )
   const serieAttive = useMemo(
     () => (tipo ? serieTipi.filter((s) => s.id === tipo || (s.id === '__altre' && !tipi.slice(0, MAX_SERIE).some((t) => t.id === tipo))) : serieTipi),
@@ -203,6 +207,7 @@ export default function Grafici() {
   return (
     <Pagina titolo="Grafici">
       <div className="filtri">
+        {dati.immobili.length > 1 && <SelettoreImmobile valore={imm} onCambia={setImm} />}
         <div className="filtri-riga">
           <select value={tipo} onChange={(e) => setTipo(e.target.value)} aria-label="Utenza">
             <option value="">Tutte le utenze</option>

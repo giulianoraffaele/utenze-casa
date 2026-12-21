@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import DOMPurify from 'dompurify'
 import { marked } from 'marked'
 import { apriFile, nomeFile } from '../lib/files'
-import { messaggioErrore } from '../lib/store'
+import { messaggioErrore, useImmobiliOrdinati } from '../lib/store'
 
 export function Pagina({
   titolo,
@@ -128,5 +128,28 @@ export function CampoFile({
         />
       )}
     </div>
+  )
+}
+
+/** Menu per scegliere un immobile ('' = tutti). */
+export function SelettoreImmobile({
+  valore,
+  onCambia,
+  tutti = 'Tutti gli immobili',
+}: {
+  valore: string
+  onCambia: (id: string) => void
+  tutti?: string
+}) {
+  const immobili = useImmobiliOrdinati()
+  return (
+    <select value={valore} onChange={(e) => onCambia(e.target.value)} aria-label="Immobile">
+      <option value="">{tutti}</option>
+      {immobili.map((i) => (
+        <option key={i.id} value={i.id}>
+          {i.nome}
+        </option>
+      ))}
+    </select>
   )
 }

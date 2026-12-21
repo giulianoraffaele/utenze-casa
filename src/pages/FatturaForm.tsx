@@ -1,6 +1,6 @@
 import { useMemo, useState, type FormEvent } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { CampoFile, Pagina, Vuoto } from '../components/ui'
+import { CampoFile, Pagina, SelettoreImmobile, Vuoto } from '../components/ui'
 import { caricaFile, rimuoviFile } from '../lib/files'
 import { leggiImporto, nuovoId, oggiIso } from '../lib/format'
 import { messaggioErrore, useDati, useTipiOrdinati } from '../lib/store'
@@ -33,6 +33,10 @@ export default function FatturaForm() {
       allegato_path: null,
     }
   })
+  // L'immobile non si salva sulla fattura: deriva dal contratto (fornitore). Qui serve a filtrare i contratti.
+  const [immobile, setImmobile] = useState<string>(
+    () => (f.fornitore_id ? fornitoreById.get(f.fornitore_id)?.immobile_id : null) ?? params.get('immobile') ?? '',
+  )
   const [importoTesto, setImportoTesto] = useState(f.importo == null ? '' : String(f.importo).replace('.', ','))
   const [fileFattura, setFileFattura] = useState<File | null>(null)
   const [fileAllegato, setFileAllegato] = useState<File | null>(null)
@@ -45,8 +49,9 @@ export default function FatturaForm() {
     () =>
       dati.fornitori
         .filter((x) => !f.tipo_utenza_id || x.tipo_utenza_id === f.tipo_utenza_id || x.id === f.fornitore_id)
+        .filter((x) => !immobile || x.immobile_id === immobile || x.id === f.fornitore_id)
         .sort((a, b) => a.descrizione.localeCompare(b.descrizione, 'it')),
-    [dati.fornitori, f.tipo_utenza_id, f.fornitore_id],
+    [dati.fornitori, f.tipo_utenza_id, f.fornitore_id, immobile],
   )
 
   if (id && !esistente)
@@ -100,6 +105,21 @@ export default function FatturaForm() {
     <Pagina titolo={esistente ? 'Modifica fattura' : 'Nuova fattura'} indietro>
       <form className="form card" onSubmit={invia}>
         <label className="campo">
+          <span>Immobile</span>
+          <SelettoreImmobile
+            valore={immobile}
+            tutti="—"
+            onCambia={(v) => {
+              setImmobile(v)
+              setF((x) => ({
+                ...x,
+                fornitore_id:
+                  x.fornitore_id && v && fornitoreById.get(x.fornitore_id)?.immobile_id !== v ? null : x.fornitore_id,
+              }))
+            }}
+          />
+        </label>
+        <label className="campo">
           <span>Utenza</span>
           <select
             value={f.tipo_utenza_id ?? ''}
@@ -127,6 +147,8 @@ export default function FatturaForm() {
             value={f.fornitore_id ?? ''}
             onChange={(e) => {
               const fo = e.target.value || null
+              const immFo = fo ? fornitoreById.get(fo)?.immobile_id : null
+              if (immFo) setImmobile(immFo)
               setF((x) => ({
                 ...x,
                 fornitore_id: fo,

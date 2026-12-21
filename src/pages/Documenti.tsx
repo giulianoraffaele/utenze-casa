@@ -9,7 +9,7 @@ import type { Documento } from '../lib/types'
 export function DocumentoDettaglio() {
   const { id } = useParams()
   const nav = useNavigate()
-  const { dati, fornitoreById, elimina } = useDati()
+  const { dati, fornitoreById, immobileById, elimina } = useDati()
   const [errore, setErrore] = useState<string | null>(null)
   const d = dati.documenti.find((x) => x.id === id)
   if (!d)
@@ -42,6 +42,13 @@ export function DocumentoDettaglio() {
     >
       <dl className="card dettagli">
         <Riga etichetta="Utenza">{forn ? <Link to={`/fornitori/${forn.id}`}>{forn.descrizione}</Link> : '—'}</Riga>
+        <Riga etichetta="Immobile">
+          {forn?.immobile_id && immobileById.get(forn.immobile_id) ? (
+            <Link to={`/immobili/${forn.immobile_id}`}>{immobileById.get(forn.immobile_id)!.nome}</Link>
+          ) : (
+            '—'
+          )}
+        </Riga>
         <Riga etichetta="Data">{dataIt(d.data)}</Riga>
         <Riga etichetta="Descrizione">{d.descrizione || '—'}</Riga>
       </dl>

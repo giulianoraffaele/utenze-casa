@@ -4,11 +4,24 @@ export interface TipoUtenza {
   note: string | null
 }
 
+export interface Immobile {
+  id: string
+  nome: string
+  indirizzo: string | null
+  comune: string | null
+  titolo: string | null
+  utilizzo: string | null
+  dal: string | null
+  al: string | null
+  note: string | null
+}
+
 export interface Fornitore {
   id: string
   fornitore: string
   descrizione: string
   tipo_utenza_id: string | null
+  immobile_id: string | null
   dal: string | null
   al: string | null
   note: string | null
@@ -37,10 +50,11 @@ export interface Documento {
 }
 
 export interface Dati {
+  immobili: Immobile[]
   tipi: TipoUtenza[]
   fornitori: Fornitore[]
   fatture: Fattura[]
   documenti: Documento[]
 }
 
-export type Tabella = 'tipi_utenza' | 'fornitori' | 'fatture' | 'documenti'
+export type Tabella = 'immobili' | 'tipi_utenza' | 'fornitori' | 'fatture' | 'documenti'
