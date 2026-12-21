@@ -8,7 +8,14 @@ export async function apriFile(path: string): Promise<void> {
   const { data, error } = await supabase.storage.from(BUCKET).createSignedUrl(path, 600)
   if (error || !data) {
     scheda?.close()
-    throw new Error(error?.message ?? 'File non trovato')
+    // I file importati da HomeAPP restano su Google Drive finché non li carichi dall'app.
+    if (!error || /not found/i.test(error.message))
+      throw new Error(
+        /_Files_\//.test(path)
+          ? 'File non ancora caricato: importalo da Account → «Importa i file da HomeAPP».'
+          : 'File non trovato nell\'archivio.',
+      )
+    throw new Error(error.message)
   }
   if (scheda) scheda.location.href = data.signedUrl
   else window.location.href = data.signedUrl
