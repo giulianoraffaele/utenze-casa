@@ -3,13 +3,14 @@ import { useSearchParams } from 'react-router-dom'
 import { FatturaItem } from '../components/FatturaItem'
 import { Fab, Pagina, SelettoreImmobile, Vuoto } from '../components/ui'
 import { annoDi, dataRif, euro, perDataDesc } from '../lib/format'
-import { messaggioErrore, useDati, useTipiOrdinati } from '../lib/store'
+import { messaggioErrore, useDati, useTipiOrdinati, useVista } from '../lib/store'
 
 const BLOCCO = 60
 
 export default function Fatture() {
-  const { dati, fornitoreById, riguarda, importoPer, elimina } = useDati()
+  const { dati, fornitoreById, riguarda, importoPer, categoriaDi, elimina } = useDati()
   const tipi = useTipiOrdinati()
+  const { ciSonoImposte } = useVista()
   const [params, setParams] = useSearchParams()
   const [limite, setLimite] = useState(BLOCCO)
   const [selezione, setSelezione] = useState(false)
@@ -18,6 +19,7 @@ export default function Fatture() {
 
   const q = params.get('q') ?? ''
   const imm = params.get('imm') ?? ''
+  const cat = params.get('cat') ?? ''
   const tipo = params.get('tipo') ?? ''
   const forn = params.get('forn') ?? ''
   const anno = params.get('anno') ?? ''
@@ -29,6 +31,10 @@ export default function Fatture() {
     else p.delete(k)
     // Cambiando utenza, il fornitore scelto potrebbe non essere più coerente.
     if (k === 'tipo' && forn && fornitoreById.get(forn)?.tipo_utenza_id !== v && v) p.delete('forn')
+    if (k === 'cat') {
+      p.delete('tipo')
+      p.delete('forn')
+    }
     if (k === 'imm' && forn && fornitoreById.get(forn)?.immobile_id !== v && v) p.delete('forn')
     setParams(p, { replace: true })
     setLimite(BLOCCO)
@@ -57,6 +63,7 @@ export default function Fatture() {
     return dati.fatture
       .filter((f) => {
         if (imm && !riguarda(f, imm)) return false
+        if (cat && categoriaDi(f) !== cat) return false
         if (tipo && f.tipo_utenza_id !== tipo) return false
         if (forn && f.fornitore_id !== forn) return false
         if (anno === 'nd' ? dataRif(f) : anno && String(annoDi(dataRif(f))) !== anno) return false
@@ -72,9 +79,9 @@ export default function Fatture() {
         return true
       })
       .sort(perDataDesc)
-  }, [dati.fatture, fornitoreById, riguarda, q, imm, tipo, forn, anno, stato])
+  }, [dati.fatture, fornitoreById, riguarda, categoriaDi, q, imm, cat, tipo, forn, anno, stato])
 
-  const filtriAttivi = !!(q || imm || tipo || forn || anno || stato)
+  const filtriAttivi = !!(q || imm || cat || tipo || forn || anno || stato)
 
   function toggle(id: string) {
     setScelte((s) => {
@@ -121,11 +128,21 @@ export default function Fatture() {
           value={q}
           onChange={(e) => imposta('q', e.target.value)}
         />
-        <SelettoreImmobile valore={imm} onCambia={(v) => imposta('imm', v)} />
+        {!ciSonoImposte && <SelettoreImmobile valore={imm} onCambia={(v) => imposta('imm', v)} />}
         <div className="filtri-riga">
+          {ciSonoImposte && (
+            <>
+              <SelettoreImmobile valore={imm} onCambia={(v) => imposta('imm', v)} />
+              <select value={cat} onChange={(e) => imposta('cat', e.target.value)} aria-label="Categoria">
+                <option value="">Utenze e imposte</option>
+                <option value="utenza">Solo utenze</option>
+                <option value="imposta">Solo imposte</option>
+              </select>
+            </>
+          )}
           <select value={tipo} onChange={(e) => imposta('tipo', e.target.value)} aria-label="Utenza">
-            <option value="">Tutte le utenze</option>
-            {tipi.map((t) => (
+            <option value="">{ciSonoImposte ? 'Tutte le voci' : 'Tutte le utenze'}</option>
+            {tipi.filter((t) => !cat || (t.categoria ?? 'utenza') === cat).map((t) => (
               <option key={t.id} value={t.id}>
                 {t.nome}
               </option>

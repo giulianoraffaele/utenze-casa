@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { BUCKET } from '../config'
 import { supabase } from './supabase'
-import type { Dati, Documento, Fattura, Fornitore, Immobile, Quota, Tabella, TipoUtenza } from './types'
+import type { Categoria, Dati, Documento, Fattura, Fornitore, Immobile, Quota, Tabella, TipoUtenza } from './types'
 
 const PAGINA = 1000
 
@@ -55,6 +55,8 @@ interface Store {
   riguarda: (f: Fattura, imm: string) => boolean
   /** Parte dell'importo che spetta all'immobile ('' = importo intero). */
   importoPer: (f: Fattura, imm: string) => number
+  /** Categoria di una fattura, ricavata dal suo tipo. */
+  categoriaDi: (f: Fattura) => Categoria
   salva: <T extends { id: string }>(tabella: Tabella, riga: T) => Promise<T>
   elimina: (tabella: Tabella, ids: string[]) => Promise<void>
 }
@@ -174,6 +176,11 @@ export function DataProvider({ children }: { children: ReactNode }) {
     [ripartizione],
   )
 
+  const categoriaDi = useCallback(
+    (f: Fattura): Categoria => (f.tipo_utenza_id ? tipoById.get(f.tipo_utenza_id)?.categoria : null) ?? 'utenza',
+    [tipoById],
+  )
+
   const valore = useMemo(
     () => ({
       dati,
@@ -187,10 +194,11 @@ export function DataProvider({ children }: { children: ReactNode }) {
       ripartizione,
       riguarda,
       importoPer,
+      categoriaDi,
       salva,
       elimina,
     }),
-    [dati, caricamento, errore, ricarica, tipoById, fornitoreById, immobileById, immobileDi, ripartizione, riguarda, importoPer, salva, elimina],
+    [dati, caricamento, errore, ricarica, tipoById, fornitoreById, immobileById, immobileDi, ripartizione, riguarda, importoPer, categoriaDi, salva, elimina],
   )
   return <Ctx.Provider value={valore}>{children}</Ctx.Provider>
 }
@@ -227,8 +235,35 @@ export function useImmobileScelto(): [string, (id: string) => void] {
   ]
 }
 
-/** Tipi di utenza in ordine alfabetico: l'ordine fissa anche il colore nei grafici. */
+export type Vista = Categoria | 'tutto'
+
+/** Utenze, imposte o tutto: scelta ricordata sul dispositivo. Senza imposte in archivio vale sempre "tutto". */
+export function useVista(): { vista: Vista; setVista: (v: Vista) => void; ciSonoImposte: boolean } {
+  const { dati } = useDati()
+  const [v, setV] = useState<Vista>(() => {
+    const s = localStorage.getItem('vista')
+    return s === 'imposta' || s === 'tutto' ? s : 'utenza'
+  })
+  const ciSonoImposte = dati.tipi.some((t) => t.categoria === 'imposta')
+  return {
+    vista: ciSonoImposte ? v : 'tutto',
+    setVista: (nuova) => {
+      localStorage.setItem('vista', nuova)
+      setV(nuova)
+    },
+    ciSonoImposte,
+  }
+}
+
+/** Tipi in ordine alfabetico, prima le utenze e poi le imposte. */
 export function useTipiOrdinati(): TipoUtenza[] {
   const { dati } = useDati()
-  return useMemo(() => [...dati.tipi].sort((a, b) => a.nome.localeCompare(b.nome, 'it')), [dati.tipi])
+  return useMemo(
+    () =>
+      [...dati.tipi].sort(
+        (a, b) =>
+          Number(a.categoria === 'imposta') - Number(b.categoria === 'imposta') || a.nome.localeCompare(b.nome, 'it'),
+      ),
+    [dati.tipi],
+  )
 }

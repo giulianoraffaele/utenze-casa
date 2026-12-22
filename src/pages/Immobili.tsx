@@ -16,7 +16,7 @@ function periodo(i: Immobile) {
 const indirizzoCompleto = (i: Immobile) => [i.indirizzo, i.comune].filter(Boolean).join(', ')
 
 export default function Immobili() {
-  const { dati, riguarda, importoPer } = useDati()
+  const { dati, riguarda, importoPer, categoriaDi } = useDati()
   const immobili = useImmobiliOrdinati()
   const anno = new Date().getFullYear()
 
@@ -28,6 +28,7 @@ export default function Immobili() {
           const attivi = contratti.filter((f) => fornitoreAttivo(f)).length
           const fatture = dati.fatture.filter((f) => riguarda(f, i.id))
           const annoCorr = fatture.filter((f) => annoDi(dataRif(f)) === anno)
+          const imposte = annoCorr.filter((f) => categoriaDi(f) === 'imposta').reduce((t, f) => t + importoPer(f, i.id), 0)
           const inUso = immobileInUso(i)
           return (
             <li key={i.id}>
@@ -41,6 +42,7 @@ export default function Immobili() {
                 <div className="card-numeri">
                   <span>
                     <strong>{euro(annoCorr.reduce((t, f) => t + importoPer(f, i.id), 0))}</strong> nel {anno}
+                    {imposte !== 0 && <div>di cui imposte {euro(imposte)}</div>}
                   </span>
                   <span>
                     {attivi} {attivi === 1 ? 'contratto attivo' : 'contratti attivi'} · {fatture.length}{' '}
@@ -61,7 +63,7 @@ export default function Immobili() {
 export function ImmobileDettaglio() {
   const { id } = useParams()
   const nav = useNavigate()
-  const { dati, riguarda, importoPer, elimina } = useDati()
+  const { dati, riguarda, importoPer, categoriaDi, elimina } = useDati()
   const [errore, setErrore] = useState<string | null>(null)
   const i = dati.immobili.find((x) => x.id === id)
 
@@ -74,17 +76,19 @@ export function ImmobileDettaglio() {
   )
   const fatture = useMemo(() => dati.fatture.filter((f) => riguarda(f, id ?? '')), [dati.fatture, riguarda, id])
   const perAnno = useMemo(() => {
-    const m = new Map<number, { totale: number; n: number }>()
+    const m = new Map<number, { totale: number; imposte: number; n: number }>()
     for (const f of fatture) {
       const a = annoDi(dataRif(f))
       if (!a) continue
-      const r = m.get(a) ?? { totale: 0, n: 0 }
+      const r = m.get(a) ?? { totale: 0, imposte: 0, n: 0 }
       r.totale += importoPer(f, id ?? '')
+      if (categoriaDi(f) === 'imposta') r.imposte += importoPer(f, id ?? '')
       r.n++
       m.set(a, r)
     }
     return [...m.entries()].sort((a, b) => b[0] - a[0])
-  }, [fatture, importoPer, id])
+  }, [fatture, importoPer, categoriaDi, id])
+  const conImposte = perAnno.some(([, r]) => r.imposte !== 0)
 
   if (!i)
     return (
@@ -151,8 +155,18 @@ export function ImmobileDettaglio() {
             <thead>
               <tr>
                 <th>Anno</th>
-                <th className="num">Fatture</th>
-                <th className="num">Spesa netta</th>
+                {conImposte ? (
+                  <>
+                    <th className="num">Utenze</th>
+                    <th className="num">Imposte</th>
+                    <th className="num">Totale</th>
+                  </>
+                ) : (
+                  <>
+                    <th className="num">Fatture</th>
+                    <th className="num">Spesa netta</th>
+                  </>
+                )}
               </tr>
             </thead>
             <tbody>
@@ -161,7 +175,14 @@ export function ImmobileDettaglio() {
                   <td>
                     <Link to={`/fatture?imm=${i.id}&anno=${a}`}>{a}</Link>
                   </td>
-                  <td className="num secondario">{r.n}</td>
+                  {conImposte ? (
+                    <>
+                      <td className="num secondario">{euro(r.totale - r.imposte)}</td>
+                      <td className="num secondario">{euro(r.imposte)}</td>
+                    </>
+                  ) : (
+                    <td className="num secondario">{r.n}</td>
+                  )}
                   <td className="num">
                     <strong className={r.totale < 0 ? 'accredito' : ''}>{euro(r.totale)}</strong>
                   </td>

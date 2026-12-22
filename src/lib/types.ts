@@ -1,6 +1,10 @@
+export type Categoria = 'utenza' | 'imposta'
+
 export interface TipoUtenza {
   id: string
   nome: string
+  /** Utenza (consumi e servizi) oppure imposta sull'immobile, come l'IMU. */
+  categoria?: Categoria
   note: string | null
 }
 

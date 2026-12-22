@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import DOMPurify from 'dompurify'
 import { marked } from 'marked'
 import { apriFile, nomeFile } from '../lib/files'
-import { messaggioErrore, useImmobiliOrdinati } from '../lib/store'
+import { messaggioErrore, useImmobiliOrdinati, type Vista } from '../lib/store'
 
 export function Pagina({
   titolo,
@@ -151,5 +151,23 @@ export function SelettoreImmobile({
         </option>
       ))}
     </select>
+  )
+}
+
+/** Scelta tra utenze, imposte sull'immobile o entrambe. */
+export function SelettoreVista({ vista, onCambia }: { vista: Vista; onCambia: (v: Vista) => void }) {
+  const voci: [Vista, string][] = [
+    ['utenza', 'Utenze'],
+    ['imposta', 'Imposte'],
+    ['tutto', 'Tutto'],
+  ]
+  return (
+    <div className="segmenti" role="group" aria-label="Voci da mostrare">
+      {voci.map(([k, l]) => (
+        <button key={k} type="button" aria-pressed={vista === k} className={vista === k ? 'attivo' : ''} onClick={() => onCambia(k)}>
+          {l}
+        </button>
+      ))}
+    </div>
   )
 }

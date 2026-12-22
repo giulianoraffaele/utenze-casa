@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   BarElement,
   CategoryScale,
@@ -11,9 +11,9 @@ import {
   type ChartOptions,
 } from 'chart.js'
 import { Bar, Line } from 'react-chartjs-2'
-import { Pagina, SelettoreImmobile, Vuoto } from '../components/ui'
+import { Pagina, SelettoreImmobile, SelettoreVista, Vuoto } from '../components/ui'
 import { annoDi, dataRif, euro, euroTondo, MESI } from '../lib/format'
-import { useDati, useImmobileScelto, useTipiOrdinati } from '../lib/store'
+import { useDati, useImmobileScelto, useTipiOrdinati, useVista } from '../lib/store'
 import type { Fattura } from '../lib/types'
 
 ChartJS.register(BarElement, CategoryScale, LinearScale, LineElement, PointElement, Tooltip, Legend)
@@ -46,9 +46,14 @@ function useTema() {
 type Serie = { id: string; nome: string; colore: string }
 
 export default function Grafici() {
-  const { dati, riguarda, importoPer } = useDati()
+  const { dati, riguarda, importoPer, categoriaDi } = useDati()
   const [imm, setImm] = useImmobileScelto()
-  const tipi = useTipiOrdinati()
+  const { vista, setVista, ciSonoImposte } = useVista()
+  const tuttiITipi = useTipiOrdinati()
+  const tipi = useMemo(
+    () => (vista === 'tutto' ? tuttiITipi : tuttiITipi.filter((t) => (t.categoria ?? 'utenza') === vista)),
+    [tuttiITipi, vista],
+  )
   const tema = useTema()
   const annoCorrente = new Date().getFullYear()
 
@@ -56,25 +61,53 @@ export default function Grafici() {
   const [periodo, setPeriodo] = useState('10')
   const [anno, setAnno] = useState(annoCorrente)
 
-  // Colore fisso per utenza (segue l'entità, non la posizione nel grafico).
+  // Con utenze e imposte insieme si confrontano le due categorie: i singoli tipi sarebbero troppi colori.
+  const perCategoria = vista === 'tutto' && ciSonoImposte && !tipo
+  // Colore fisso per tipo (segue l'entità, non la posizione nel grafico). Le imposte partono dal
+  // secondo colore, lo stesso che ha la serie "Imposte" nella vista d'insieme.
   const serieTipi: Serie[] = useMemo(() => {
-    const s = tipi.slice(0, MAX_SERIE).map((t, i) => ({ id: t.id, nome: t.nome, colore: tema.serie[i] }))
-    if (tipi.length > MAX_SERIE) s.push({ id: '__altre', nome: 'Altre', colore: tema.altre })
+    if (perCategoria)
+      return [
+        { id: 'utenza', nome: 'Utenze', colore: tema.serie[0] },
+        { id: 'imposta', nome: 'Imposte', colore: tema.serie[1] },
+      ]
+    const s: Serie[] = []
+    let altre = false
+    for (const [categoria, primo] of [['utenza', 0], ['imposta', 1]] as const)
+      tuttiITipi
+        .filter((t) => (t.categoria ?? 'utenza') === categoria)
+        .forEach((t, i) => {
+          if (!tipi.includes(t)) return
+          if (primo + i < MAX_SERIE) s.push({ id: t.id, nome: t.nome, colore: tema.serie[primo + i] })
+          else altre = true
+        })
+    if (altre) s.push({ id: '__altre', nome: 'Altre', colore: tema.altre })
     return s
-  }, [tipi, tema])
-  const serieDi = (f: Fattura) =>
-    serieTipi.some((s) => s.id === f.tipo_utenza_id) ? (f.tipo_utenza_id as string) : '__altre'
+  }, [tuttiITipi, tipi, tema, perCategoria])
+  const serieDi = useCallback(
+    (f: Fattura) =>
+      perCategoria
+        ? categoriaDi(f)
+        : serieTipi.some((s) => s.id === f.tipo_utenza_id)
+          ? (f.tipo_utenza_id as string)
+          : '__altre',
+    [perCategoria, categoriaDi, serieTipi],
+  )
 
   const fatture = useMemo(
     () =>
       dati.fatture.filter(
-        (f) => dataRif(f) && (!tipo || f.tipo_utenza_id === tipo) && riguarda(f, imm),
+        (f) => dataRif(f) && (vista === 'tutto' || categoriaDi(f) === vista) && (!tipo || f.tipo_utenza_id === tipo) && riguarda(f, imm),
       ),
-    [dati.fatture, tipo, imm, riguarda],
+    [dati.fatture, tipo, imm, vista, riguarda, categoriaDi],
   )
   const serieAttive = useMemo(
-    () => (tipo ? serieTipi.filter((s) => s.id === tipo || (s.id === '__altre' && !tipi.slice(0, MAX_SERIE).some((t) => t.id === tipo))) : serieTipi),
-    [serieTipi, tipo, tipi],
+    () => {
+      if (!tipo) return serieTipi
+      const sua = serieTipi.filter((s) => s.id === tipo)
+      return sua.length ? sua : serieTipi.filter((s) => s.id === '__altre')
+    },
+    [serieTipi, tipo],
   )
 
   const anni = useMemo(() => {
@@ -87,7 +120,7 @@ export default function Grafici() {
     [anni, periodo, annoCorrente],
   )
 
-  // --- 1. Spesa annuale per utenza
+  // --- 1. Spesa annuale per voce
   const annuale = useMemo(() => {
     const m = new Map<string, number>()
     for (const f of fatture) {
@@ -97,7 +130,7 @@ export default function Grafici() {
     return serieAttive
       .map((s) => ({ ...s, valori: anniVisibili.map((a) => Math.round((m.get(`${s.id}|${a}`) ?? 0) * 100) / 100) }))
       .filter((s) => s.valori.some((v) => v !== 0))
-  }, [fatture, serieAttive, anniVisibili])
+  }, [fatture, serieAttive, anniVisibili, serieDi, importoPer, imm])
 
   // --- 2. Spesa mensile dell'anno scelto
   const mensile = useMemo(() => {
@@ -111,7 +144,7 @@ export default function Grafici() {
     return serieAttive
       .map((s) => ({ ...s, valori: MESI.map((_, i) => Math.round((m.get(`${s.id}|${i}`) ?? 0) * 100) / 100) }))
       .filter((s) => s.valori.some((v) => v !== 0))
-  }, [fatture, serieAttive, anno])
+  }, [fatture, serieAttive, anno, serieDi, importoPer, imm])
 
   // --- 3. Confronto progressivo: anno scelto e i due precedenti (3 serie al massimo)
   const confronto = useMemo(() => {
@@ -131,7 +164,7 @@ export default function Grafici() {
         })
         return { id: String(a), nome: String(a), colore: tema.serie[i], valori }
       })
-  }, [fatture, anno, anni, annoCorrente, tema])
+  }, [fatture, anno, anni, annoCorrente, tema, importoPer, imm])
 
   const opzioniBase = useMemo(() => {
     const assi = {
@@ -207,10 +240,19 @@ export default function Grafici() {
   return (
     <Pagina titolo="Grafici">
       <div className="filtri">
+        {ciSonoImposte && (
+          <SelettoreVista
+            vista={vista}
+            onCambia={(v) => {
+              setVista(v)
+              setTipo('')
+            }}
+          />
+        )}
         {dati.immobili.length > 1 && <SelettoreImmobile valore={imm} onCambia={setImm} />}
         <div className="filtri-riga">
           <select value={tipo} onChange={(e) => setTipo(e.target.value)} aria-label="Utenza">
-            <option value="">Tutte le utenze</option>
+            <option value="">{vista === 'utenza' || !ciSonoImposte ? 'Tutte le utenze' : vista === 'imposta' ? 'Tutte le imposte' : 'Tutte le voci'}</option>
             {tipi.map((t) => (
               <option key={t.id} value={t.id}>
                 {t.nome}
@@ -229,7 +271,9 @@ export default function Grafici() {
 
       <section className="card grafico-card">
         <div className="grafico-testa">
-          <h2 className="titolo-sezione">Spesa annuale per utenza</h2>
+          <h2 className="titolo-sezione">
+            {perCategoria ? 'Spesa annuale: utenze e imposte' : vista === 'imposta' ? 'Imposte per anno' : 'Spesa annuale per utenza'}
+          </h2>
           <select value={periodo} onChange={(e) => setPeriodo(e.target.value)} aria-label="Periodo">
             <option value="5">Ultimi 5 anni</option>
             <option value="10">Ultimi 10 anni</option>

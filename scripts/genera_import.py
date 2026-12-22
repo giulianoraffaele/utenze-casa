@@ -1,4 +1,4 @@
-"""Genera supabase/02_import_dati.sql dal file Excel esportato da HomeAPP.
+"""Genera supabase/dati_personali/02_import_dati.sql dal file Excel esportato da HomeAPP.
 
 Uso: python3 scripts/genera_import.py percorso/HomeAPP.xlsx
 """
@@ -83,7 +83,7 @@ def main(path):
         insert("documenti", ["id", "fornitore_id", "data", "descrizione", "documento_path"], docs),
         "commit;",
     ]
-    out = Path(__file__).resolve().parent.parent / "supabase" / "02_import_dati.sql"
+    out = Path(__file__).resolve().parent.parent / "supabase" / "dati_personali" / "02_import_dati.sql"
     out.write_text("\n\n".join(sql) + "\n", encoding="utf-8")
     print(f"{out}: {len(tipi)} tipi, {len(forn)} fornitori, {len(fatt)} fatture, {len(docs)} documenti")
 

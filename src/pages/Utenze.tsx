@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent } from 'react'
+import { Fragment, useMemo, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { FatturaItem } from '../components/FatturaItem'
 import { Fab, Markdown, Pagina, Vuoto } from '../components/ui'
@@ -14,8 +14,14 @@ export default function Utenze() {
 
   return (
     <Pagina titolo="Utenze">
+      {(['utenza', 'imposta'] as const).map((categoria) => {
+        const gruppo = tipi.filter((t) => (t.categoria ?? 'utenza') === categoria)
+        if (gruppo.length === 0) return null
+        return (
+          <Fragment key={categoria}>
+      {categoria === 'imposta' && <h2 className="titolo-sezione">Imposte sull'immobile</h2>}
       <ul className="griglia-card">
-        {tipi.map((t) => {
+        {gruppo.map((t) => {
           const fornitori = dati.fornitori.filter((f) => f.tipo_utenza_id === t.id)
           const attivi = fornitori.filter((f) => fornitoreAttivo(f))
           const fatture = dati.fatture.filter((f) => f.tipo_utenza_id === t.id)
@@ -38,6 +44,9 @@ export default function Utenze() {
           )
         })}
       </ul>
+          </Fragment>
+        )
+      })}
       {tipi.length === 0 && <Vuoto>Nessuna utenza. Aggiungine una con il pulsante +.</Vuoto>}
       <Fab to="/utenze/nuova" etichetta="Nuova utenza" />
     </Pagina>
@@ -149,7 +158,7 @@ export function UtenzaForm() {
   const nav = useNavigate()
   const { dati, salva } = useDati()
   const esistente = id ? dati.tipi.find((x) => x.id === id) : undefined
-  const [t, setT] = useState<TipoUtenza>(() => (esistente && { ...esistente }) || { id: nuovoId(), nome: '', note: '' })
+  const [t, setT] = useState<TipoUtenza>(() => (esistente && { ...esistente }) || { id: nuovoId(), nome: '', categoria: 'utenza', note: '' })
   const [errore, setErrore] = useState<string | null>(null)
   const [invio, setInvio] = useState(false)
 
@@ -178,6 +187,16 @@ export function UtenzaForm() {
         <label className="campo">
           <span>Tipo utenza</span>
           <input required value={t.nome} onChange={(e) => setT({ ...t, nome: e.target.value })} placeholder="es. Gas" />
+        </label>
+        <label className="campo">
+          <span>Categoria</span>
+          <select
+            value={t.categoria ?? 'utenza'}
+            onChange={(e) => setT({ ...t, categoria: e.target.value as TipoUtenza['categoria'] })}
+          >
+            <option value="utenza">Utenza (consumi e servizi)</option>
+            <option value="imposta">Imposta sull'immobile (es. IMU)</option>
+          </select>
         </label>
         <label className="campo">
           <span>Note (supporta il formato Markdown)</span>

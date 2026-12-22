@@ -24,6 +24,6 @@ dist-ssr
 *.sw?
 
 # Dati personali: non pubblicare
-supabase/02_import_dati.sql
+supabase/dati_personali/
 *.xlsx
 .env.local

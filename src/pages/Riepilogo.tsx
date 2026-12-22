@@ -1,9 +1,9 @@
 import { useMemo } from 'react'
 import { Link } from 'react-router-dom'
 import { FatturaItem } from '../components/FatturaItem'
-import { Fab, Pagina, SelettoreImmobile, Vuoto } from '../components/ui'
+import { Fab, Pagina, SelettoreImmobile, SelettoreVista, Vuoto } from '../components/ui'
 import { dataRif, euro, oggiIso, perDataDesc } from '../lib/format'
-import { useDati, useImmobileScelto, useTipiOrdinati } from '../lib/store'
+import { useDati, useImmobileScelto, useTipiOrdinati, useVista } from '../lib/store'
 import type { Fattura } from '../lib/types'
 
 function variazione(attuale: number, precedente: number) {
@@ -18,14 +18,20 @@ function variazione(attuale: number, precedente: number) {
 }
 
 export default function Riepilogo() {
-  const { dati, riguarda, importoPer, immobileById } = useDati()
+  const { dati, riguarda, importoPer, categoriaDi, immobileById } = useDati()
   const [imm, setImm] = useImmobileScelto()
+  const { vista, setVista, ciSonoImposte } = useVista()
   // Con un immobile scelto, tutti i numeri riguardano solo le sue fatture.
-  const fatture = useMemo(
+  const delImmobile = useMemo(
     () => (imm ? dati.fatture.filter((f) => riguarda(f, imm)) : dati.fatture),
     [dati.fatture, riguarda, imm],
   )
-  const q = imm ? `imm=${imm}&` : ''
+  const fatture = useMemo(
+    () => (vista === 'tutto' ? delImmobile : delImmobile.filter((f) => categoriaDi(f) === vista)),
+    [delImmobile, categoriaDi, vista],
+  )
+  const qImm = imm ? `imm=${imm}&` : ''
+  const q = qImm + (vista === 'tutto' ? '' : `cat=${vista}&`)
   const tipi = useTipiOrdinati()
   const oggi = oggiIso()
   const anno = Number(oggi.slice(0, 4))
@@ -41,7 +47,8 @@ export default function Riepilogo() {
     const correnti = fatture.filter(tra(`${anno}-01-01`, oggi))
     const stessoPeriodo = fatture.filter(tra(`${anno - 1}-01-01`, `${anno - 1}-${mmgg}`))
     const annoPrec = fatture.filter(tra(`${anno - 1}-01-01`, `${anno - 1}-12-31`))
-    const daAddebitare = fatture.filter((f) => !f.addebitato).sort(perDataDesc)
+    // I pagamenti in sospeso si vedono sempre, qualunque sia la vista: non vanno dimenticati.
+    const daAddebitare = delImmobile.filter((f) => !f.addebitato).sort(perDataDesc)
     const perTipo = tipi
       .map((t) => ({
         t,
@@ -61,7 +68,7 @@ export default function Riepilogo() {
       perTipo,
       ultime: [...fatture].sort(perDataDesc).slice(0, 5),
     }
-  }, [fatture, tipi, anno, oggi, mmgg, importoPer, imm])
+  }, [fatture, delImmobile, tipi, anno, oggi, mmgg, importoPer, imm])
 
   const v = variazione(s.totale, s.totalePeriodoPrec)
 
@@ -75,14 +82,16 @@ export default function Riepilogo() {
       }
     >
       {dati.immobili.length > 1 && <SelettoreImmobile valore={imm} onCambia={setImm} />}
+      {ciSonoImposte && <SelettoreVista vista={vista} onCambia={setVista} />}
       <div className="card hero">
         <div className="hero-etichetta">
           Spesa netta {anno}
+          {ciSonoImposte && ` · ${{ utenza: 'utenze', imposta: 'imposte', tutto: 'utenze e imposte' }[vista]}`}
           {imm && ` · ${immobileById.get(imm)?.nome ?? ''}`}
         </div>
         <div className="hero-numero">{euro(s.totale)}</div>
         <div className="hero-sotto">
-          {s.nCorrenti} fatture
+          {s.nCorrenti} {s.nCorrenti === 1 ? 'fattura' : 'fatture'}
           {v && (
             <>
               {' · '}
@@ -96,7 +105,7 @@ export default function Riepilogo() {
       </div>
 
       <div className="tiles">
-        <Link to={`/fatture?${q}stato=da`} className="card tile">
+        <Link to={`/fatture?${qImm}stato=da`} className="card tile">
           <div className="tile-etichetta">Da addebitare</div>
           <div className="tile-numero">{s.daAddebitare.length}</div>
           <div className="tile-sotto">{euro(s.daAddebitareTot)}</div>
@@ -108,7 +117,7 @@ export default function Riepilogo() {
         </Link>
       </div>
 
-      <h2 className="titolo-sezione">Per utenza nel {anno}</h2>
+      <h2 className="titolo-sezione">{vista === 'imposta' ? 'Per imposta' : vista === 'tutto' && ciSonoImposte ? 'Per voce' : 'Per utenza'} nel {anno}</h2>
       {s.perTipo.length === 0 ? (
         <Vuoto>Nessuna fattura quest'anno.</Vuoto>
       ) : (
@@ -116,7 +125,7 @@ export default function Riepilogo() {
           <table className="tabella">
             <thead>
               <tr>
-                <th>Utenza</th>
+                <th>{vista === 'utenza' || !ciSonoImposte ? 'Utenza' : 'Voce'}</th>
                 <th className="num">{anno}</th>
                 <th className="num">Stesso periodo {anno - 1}</th>
               </tr>
@@ -127,7 +136,7 @@ export default function Riepilogo() {
                 return (
                   <tr key={t.id}>
                     <td>
-                      <Link to={`/fatture?${q}tipo=${t.id}&anno=${anno}`}>{t.nome}</Link>
+                      <Link to={`/fatture?${qImm}tipo=${t.id}&anno=${anno}`}>{t.nome}</Link>
                     </td>
                     <td className="num">
                       <strong className={ora < 0 ? 'accredito' : ''}>{euro(ora)}</strong>
@@ -146,7 +155,7 @@ export default function Riepilogo() {
         <>
           <div className="sezione-testa">
             <h2 className="titolo-sezione">Da addebitare</h2>
-            <Link to={`/fatture?${q}stato=da`} className="btn-link">
+            <Link to={`/fatture?${qImm}stato=da`} className="btn-link">
               Vedi tutte
             </Link>
           </div>
